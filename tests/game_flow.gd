@@ -45,7 +45,7 @@ static func _test_attempt(check: Callable) -> void:
 	board.pop_wave()
 	check.call(board.remaining == [2, 3], "Gear turn pops both rings in the fixture")
 	check.call(attempt.rewind() and board.remaining == [0, 1, 2, 3] and board.rings[0].step == 10
-			and board.rings[1].step == 4 and board.moves_left == 3 and attempt.moves_used == 0,
+			and board.rings[1].step == 4 and board.moves_left == 3 and attempt.moves_used == 0 and attempt.used_booster,
 			"Rewind returns popped rings, both gear rotations and one move")
 	check.call(board.key_offset(0) == 1 and attempt.use_key(0) and 0 in board.pending
 			and board.rings[1].step == 4 and board.moves_left == 3, "Key finds the closest release without spending a move")

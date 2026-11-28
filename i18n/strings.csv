@@ -56,3 +56,8 @@ BOOST_NO_KEY,This ring cannot be freed with the key.,Cincin ini tidak bisa dibuk
 BOOST_NO_REWIND,Make a move before using Rewind.,Ambil satu langkah sebelum memakai Putar Balik.
 BOOST_AD_FAILED,No reward was granted.,Hadiah belum diberikan.
 STREAK_LEVEL,Streak %d/3,Streak %d/3
+KING_TAP,Tap King Velokity,Ketuk Raja Velokity
+JUICE_COMBO,Combo x%d,Kombo x%d
+JUICE_TIER,Celebration %d/4,Perayaan %d/4
+JUICE_SKIP,Skip celebration,Lewati perayaan
+JUICE_CALM,Calm Mode,Mode Tenang

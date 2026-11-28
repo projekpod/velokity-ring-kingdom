@@ -1,5 +1,6 @@
 extends Node
 
+const JuiceRules := preload("res://scripts/juice/juice_rules.gd")
 const SaveSchema := preload("res://scripts/autoload/save.gd")
 
 @onready var _save := get_node("/root/Save")
@@ -57,10 +58,10 @@ func _apply_locale() -> void:
 
 
 func vibrate_tick() -> void:
-	if get_value("vibration") and not get_value("calm_mode"):
+	if JuiceRules.permits_vibration(get_value("calm_mode"), get_value("vibration")):
 		Input.vibrate_handheld(12)
 
 
 func vibrate_for_mistake() -> void:
-	if get_value("vibration") and not get_value("calm_mode"):
+	if JuiceRules.permits_vibration(get_value("calm_mode"), get_value("vibration")):
 		Input.vibrate_handheld(45)

@@ -2,7 +2,8 @@ extends Node
 
 const EFFECTS := &"SFX"
 const MUSIC := &"Music"
-const CUES := [&"coin", &"button", &"ring_turn", &"ring_tick"]
+const CUES := [&"coin", &"button", &"ring_turn", &"ring_tick", &"ring_pop", &"ring_combo",
+	&"win_1", &"win_2", &"win_3", &"win_4", &"level_loss", &"king_mrrp"]
 const SCRAPE_FADE := 10.0  # level units per second
 
 @onready var _settings := get_node("/root/Settings")
@@ -46,10 +47,11 @@ func _input(event: InputEvent) -> void:
 	set_process_input(false)
 
 
-func play_effect(effect: StringName) -> void:
+func play_effect(effect: StringName, pitch := 1.0) -> void:
 	if _can_play():
 		var player: AudioStreamPlayer = _effects.get(effect)
 		if player != null:
+			player.pitch_scale = pitch
 			player.play()
 
 

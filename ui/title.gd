@@ -1,11 +1,12 @@
 extends Control
 
+const KingActor := preload("res://ui/king_actor.gd")
 const ART_ROOT := "res://art/source/velokity/"
 const GOLD := Color("#efc477")
 const INK := Color("#171229")
 const CREAM := Color("#fff1d9")
 
-var _king: Texture2D
+var _king := KingActor.new()
 var _cushion: Texture2D
 var _halo := GradientTexture2D.new()
 var _series: Label
@@ -17,7 +18,8 @@ var _settings_button: Button
 
 
 func _ready() -> void:
-	_king = _load_art("king_idle")
+	_king.scale = Vector2.ONE * 0.64
+	add_child(_king)
 	_cushion = _load_art("cushion")
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, 0.4, 0.99, 1.0])
@@ -80,6 +82,7 @@ func _button_style(color: Color) -> StyleBoxFlat:
 
 func _layout() -> void:
 	var top := (size.y - 1080.0) / 2.0
+	_king.position = Vector2(size.x / 2.0, top + 270 + KingActor.SEAT.y * _king.scale.y)
 	_series.position.y = top + 40
 	_title.position.y = top + 74
 	_tagline.position.y = top + 161
@@ -150,17 +153,11 @@ func _draw() -> void:
 	for point in [Vector2(-268, 330), Vector2(242, 324), Vector2(-187, 276), Vector2(149, 283), Vector2(252, 690), Vector2(-258, 711)]:
 		_diamond(point, 7.0, GOLD)
 	_draw_castle(Vector2(-350, 793))
-	var crown_scale := 0.64
-	var king_top := Vector2(-345 * crown_scale, 270)
-	var seat := king_top + Vector2(345, 687) * crown_scale
+	var seat := Vector2(0.0, 270 + KingActor.SEAT.y * _king.scale.y)
 	if _cushion:
 		draw_texture_rect(_cushion, Rect2(seat - Vector2(195, 140), Vector2(390, 260)), false)
 	else:
 		draw_circle(seat, 138, Color("#744983"))
-	if _king:
-		draw_texture_rect(_king, Rect2(king_top, Vector2(720, 719) * crown_scale), false)
-	else:
-		_draw_king_placeholder(center + Vector2(0, 10))
 
 
 func _draw_castle(origin: Vector2) -> void:
@@ -172,21 +169,6 @@ func _draw_castle(origin: Vector2) -> void:
 		for tooth in [0, 23, 46]:
 			draw_rect(Rect2(base + Vector2(tooth, -18), Vector2(13, 20)), stone)
 		draw_rect(Rect2(base + Vector2(26, 29), Vector2(8, 21)), Color("#8c617c"))
-
-
-func _draw_king_placeholder(center: Vector2) -> void:
-	var fur := Color("#818ba4")
-	draw_circle(center + Vector2(0, 115), 103, Color("#9f384e"))
-	for side in [-1, 1]:
-		draw_colored_polygon(PackedVector2Array([center + Vector2(side * 125, -136), center + Vector2(side * 48, -88), center + Vector2(side * 110, -40)]), fur)
-	draw_circle(center, 123, fur)
-	for side in [-1, 1]:
-		draw_circle(center + Vector2(side * 46, -18), 13, Color("#e1a263"))
-		draw_circle(center + Vector2(side * 46 + 3, -18), 5, INK)
-	draw_colored_polygon(PackedVector2Array([center + Vector2(-64, -95), center + Vector2(-76, -162), center + Vector2(-27, -138), center + Vector2(0, -177), center + Vector2(27, -138), center + Vector2(76, -162), center + Vector2(64, -95)]), GOLD)
-	_diamond(center + Vector2(0, -129), 14.0, Color("#5785b9"))
-	_diamond(center + Vector2(0, 20), 9.0, INK)
-	draw_circle(center + Vector2(0, 128), 17, GOLD)
 
 
 func _diamond(point: Vector2, radius: float, color: Color) -> void:

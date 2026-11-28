@@ -24,6 +24,8 @@ npm --prefix .github/qa exec -- playwright install chromium
 
 Serve `build/` with `python3 -m http.server --bind 127.0.0.1 8765 --directory build`, then run `node .github/qa/capture.mjs http://127.0.0.1:8765/ build/qa-screenshots` in another terminal. The Web QA preset exposes title and board state and accepts `?qa_level=20` to open a specific board through Play.
 
+The Web QA preset accepts `qa_juice=panic`, `sad`, `tier1`, or `tier4` on level 1 and `combo` or `calm` on level 32. Combine it with `qa_level` and play the corresponding sequence to hold the pose for a screenshot. The capture script prepares the streak and Calm Mode settings, plays all six scenarios, and verifies that tier 4 can be skipped.
+
 Regenerate the deterministic schema-2 catalog with `python3 tools/generate_levels.py`. Ring arrays use board pixels for `center` and `radius`, degrees for `gap` as [start, sweep], and steps from 0 to 11 for `step`. Gear links and solution moves reference zero-based ring indices. Each solution move records its ring and direction, with 1 clockwise and −1 counterclockwise. The random-win ratio is estimated from 1,024 seeded trials per level, each choosing uniformly among the live rings and both directions until the move limit or a win.
 
 Quality gates uploads both builds and the QA screenshots. After a successful main run, the Pages job deploys the public Web build if GitHub Pages uses GitHub Actions as its source. Autopilot is inactive unless Oz configures `CODEX_AUTOPILOT_TOKEN`.

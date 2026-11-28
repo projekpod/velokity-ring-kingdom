@@ -59,7 +59,7 @@ async function captureLevelFlow(page, canvas) {
   await click(140, 1212); // Buy Rewind
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.coins === 160);
   await waitForBoard(page, 1);
-  await click(360, 85); // Free booster via rewarded ad
+  await click(611, 1150); // Free booster via rewarded ad
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.booster_ad_levels["1"]);
   await waitForBoard(page, 1);
   assert.equal((await saved()).boosters.rewind, 2);
@@ -73,6 +73,7 @@ async function captureLevelFlow(page, canvas) {
   assert.equal(win.streak, 1);
   assert.equal(win.unlocked_level, 2);
   assert.equal(win.bonus_boosters["2"].rewind, 1);
+  await page.waitForFunction(() => document.documentElement.dataset.velokityQaLocked === "false");
   await click(360, 1126); // Next
   await waitForBoard(page, 2);
   await click(137, 85); // Map
@@ -143,6 +144,82 @@ async function captureLaterLevels() {
     }
     assert.deepEqual(errors, [], "Level previews logged errors or warnings");
     console.log("Verified levels 20, 40 and 60");
+  } finally {
+    await page.close();
+  }
+}
+
+async function captureJuiceScenarios() {
+  const page = await browser.newPage({ viewport: portrait, locale: "en-US", deviceScaleFactor: 1 });
+  const canvas = page.locator("canvas");
+  const errors = watchErrors(page);
+  const scenarios = [
+    { name: "combo", level: 32, pose: "surprised", combo: true },
+    { name: "panic", level: 1, pose: "panic", red: 2 },
+    { name: "sad", level: 1, pose: "sad", red: 4 },
+    { name: "tier1", level: 1, pose: "proud", red: 3, win: true, tier: "1" },
+    { name: "tier4", level: 1, pose: "celebrate", win: true, tier: "4" },
+    { name: "calm", level: 32, pose: "surprised", combo: true },
+  ];
+  try {
+    await page.addInitScript(() => {
+      const scenario = new URLSearchParams(location.search).get("qa_juice");
+      const key = "qa-portal:velokity-ring-kingdom-save-qa";
+      localStorage.setItem(key, JSON.stringify({
+        version: 2,
+        streak: scenario === "tier4" ? 2 : 0,
+        settings: { calm_mode: scenario === "calm" },
+      }));
+    });
+    await page.route("**/playgama-bridge.js", route =>
+      route.fulfill({ contentType: "application/javascript", body: portalFixture }));
+    let normalDensity = 0;
+    for (const scenario of scenarios) {
+      const url = new URL(`web-qa/index.html?qa_level=${scenario.level}&qa_juice=${scenario.name}`, baseUrl);
+      await openGame(page, url, "title");
+      await page.mouse.click(360, 997);
+      await waitForBoard(page, scenario.level);
+      if (scenario.combo) {
+        for (let index = 0; index < 3; index++) {
+          await page.mouse.click(128, 583); // Level 32 releases two rings in one cascade.
+        }
+      } else {
+        for (let index = 0; index < (scenario.red ?? 0); index++) {
+          await page.mouse.click(558, 695);
+        }
+        if (scenario.win) {
+          await page.mouse.click(162, 695);
+        }
+      }
+      await page.waitForFunction(name => document.documentElement.dataset.velokityQaJuice === name,
+        scenario.name, { timeout: 15_000 });
+      const state = await page.locator("html").evaluate(html => ({ ...html.dataset }));
+      assert.equal(state.velokityQaPose, scenario.pose);
+      if (scenario.combo) {
+        assert.equal(state.velokityQaCombo, "2");
+        const particles = Number(state.velokityQaParticles);
+        assert.ok(particles > 0);
+        if (scenario.name === "calm") {
+          assert.equal(Number(state.velokityQaPunch), 0);
+          assert.ok(particles <= 24 && particles < normalDensity);
+        } else {
+          normalDensity = particles;
+        }
+      }
+      if (scenario.tier) {
+        assert.equal(state.velokityQaTier, scenario.tier);
+      }
+      if (scenario.name === "tier4") {
+        await page.waitForFunction(() => document.documentElement.dataset.velokityQaSkip === "true");
+      }
+      await writeFile(join(output, `juice-${scenario.name}.png`), await canvas.screenshot());
+      if (scenario.name === "tier4") {
+        await page.mouse.click(360, 1229);
+        await page.waitForFunction(() => document.documentElement.dataset.velokityQaSkip === "false");
+      }
+      console.log(`Verified juice ${scenario.name}`);
+    }
+    assert.deepEqual(errors, [], "Juice previews logged errors or warnings");
   } finally {
     await page.close();
   }
@@ -234,6 +311,7 @@ try {
   await capture({ name: "title-no-bridge", viewport: portrait, locale: "en-US", qa: false, bridge: "missing" });
   await verifyTouch();
   await captureLaterLevels();
+  await captureJuiceScenarios();
 } finally {
   await browser.close();
 }

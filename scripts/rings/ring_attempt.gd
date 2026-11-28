@@ -5,6 +5,7 @@ const CONTINUE_MOVES := 5
 
 var puzzle: Puzzle
 var used_continue := false
+var used_booster := false
 var moves_used := 0
 var result_exit_claimed := false
 var _history: Array[Dictionary] = []
@@ -30,6 +31,7 @@ func can_rewind() -> bool:
 func rewind() -> bool:
 	if not can_rewind():
 		return false
+	used_booster = true
 	puzzle.restore(_history.pop_back())
 	moves_used -= 1
 	return true
@@ -52,6 +54,7 @@ func continue_run() -> bool:
 func use_key(ring: int) -> bool:
 	if not puzzle.align_key(ring):
 		return false
+	used_booster = true
 	_keep_booster_release(ring)
 	return true
 
@@ -59,6 +62,7 @@ func use_key(ring: int) -> bool:
 func use_hammer(ring: int) -> bool:
 	if not puzzle.break_ring(ring):
 		return false
+	used_booster = true
 	_keep_booster_release(ring)
 	return true
 

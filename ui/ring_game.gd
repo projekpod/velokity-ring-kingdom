@@ -5,8 +5,9 @@ const Catalog := preload("res://scripts/rings/level_catalog.gd")
 const Attempt := preload("res://scripts/rings/ring_attempt.gd")
 const Flow := preload("res://ui/flow_screen.gd")
 const Motion := preload("res://scripts/rings/ring_motion.gd")
-const KING_IDLE := preload("res://art/source/velokity/king_idle.png")
-const KING_BLINK := preload("res://art/source/velokity/king_idle_blink.png")
+const KingActor := preload("res://ui/king_actor.gd")
+const BoardJuice := preload("res://ui/board_juice.gd")
+const JuiceRules := preload("res://scripts/juice/juice_rules.gd")
 
 const PAGE_SIZE := Vector2(720, 1280)
 const BOARD := Rect2(60, 430, 600, 530)
@@ -54,14 +55,26 @@ var _restart_button: Button
 var _result_button: Button
 var _origin := Vector2.ZERO
 var _layout := Control.new()
-var _king := TextureRect.new()
+var _king := KingActor.new()
+var _juice := BoardJuice.new()
+var _calm_label: Label
+var _tier_label: Label
+var _skip_button: Button
+var _stage_shift := Vector2.ZERO
+var _combo_count := 0
+var _outcome_presented := false
+var _celebration_tier := 0
+var _celebration_length := 0.0
+var _celebration_elapsed := 0.0
+var _waiting_for_combo := false
+var _qa_juice := &""
+var _preview_left := -1.0
 var _background := GradientTexture2D.new()
 var _moves: Label
 var _result: Label
 var _detail: Label
 var _hint: Label
 var _pop_left := 0.0
-var _blink_left := 0.0
 
 var _pointer := NO_POINTER
 var _pressed_ring := -1
@@ -97,14 +110,18 @@ func _ready() -> void:
 	_result = _add_label("", Rect2(128, 580, 464, 72), 46, CREAM)
 	_result_detail = _add_label("", Rect2(122, 652, 476, 58), 26, CREAM)
 	_result_bonus = _add_label("", Rect2(122, 721, 476, 75), 25, GOLD)
+	_tier_label = _add_label("", Rect2(125, 805, 470, 58), 24, GOLD)
+	_calm_label = _add_label(tr("JUICE_CALM"), Rect2(438, 388, 233, 35), 19, GOLD)
+	_calm_label.visible = Settings.get_value("calm_mode")
 	_detail = _add_label("", Rect2(38, 961, 644, 48), 24, CREAM)
 	_hint = _add_label("", Rect2(38, 1006, 644, 53), 20, GOLD)
 	_result_button = _add_button("LEVEL_NEXT", Rect2(217, 1072, 286, 108), _continue_from_result)
+	_skip_button = _add_button("JUICE_SKIP", Rect2(209, 1184, 302, 96), _skip_celebration)
 	_continue_coins = _add_button("", Rect2(135, 719, 450, 98), _claim_continue.bind(false))
 	_continue_coins.text = tr("CONTINUE_COINS") % Economy.CONTINUE_COST
 	_continue_ad = _add_button("CONTINUE_AD", Rect2(135, 827, 450, 98), _claim_continue.bind(true))
-	_booster_ad = _add_button("", Rect2(249, 31, 222, 108), _claim_booster_ad)
-	_booster_ad.add_theme_font_size_override("font_size", 20)
+	_booster_ad = _add_button("", Rect2(534, 1062, 150, 198), _claim_booster_ad)
+	_booster_ad.add_theme_font_size_override("font_size", 24)
 	_booster_ad.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for index in Save.BOOSTERS.size():
 		var kind: StringName = Save.BOOSTERS[index]
@@ -115,14 +132,15 @@ func _ready() -> void:
 		buy.text = tr("BOOST_PRICE") % Economy.BOOSTER_COSTS[kind]
 		_buy_buttons[kind] = buy
 
-	_king.texture = KING_IDLE
-	_king.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_king.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_king.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_king.position = Vector2(255, 226)
-	_king.size = Vector2(210, 210)
+	_king.scale = Vector2.ONE * (210.0 / KingActor.CANVAS.x)
+	_king.position = Vector2(255, 226) + KingActor.SEAT * _king.scale.x
 	_layout.add_child(_king)
-	_blink_left = randf_range(3.0, 6.0)
+	_juice.z_index = 1
+	_layout.add_child(_juice)
+	if Flow.qa_enabled():
+		var showcase: Variant = JavaScriptBridge.eval('new URLSearchParams(location.search).get("qa_juice")', true)
+		if showcase is String:
+			_qa_juice = StringName(showcase)
 
 	resized.connect(_place_layout)
 	_place_layout()
@@ -142,7 +160,7 @@ func _ready() -> void:
 
 func _place_layout() -> void:
 	_origin = (size - PAGE_SIZE) / 2.0
-	_layout.position = _origin
+	_layout.position = _origin + _stage_shift
 	queue_redraw()
 
 
@@ -173,7 +191,7 @@ func _add_button(key: String, rect: Rect2, action: Callable) -> Button:
 
 
 func _go_back() -> void:
-	if _busy or _pointer != NO_POINTER:
+	if _busy or _exit_locked() or _pointer != NO_POINTER:
 		return
 	_set_busy(true)
 	Audio.play_effect(&"button")
@@ -195,6 +213,18 @@ func _restart() -> void:
 
 func _start_level() -> void:
 	_pointer = NO_POINTER
+	_king.set_process(true)
+	_king.reset()
+	_king.idle_reactions_enabled = true
+	_juice.set_process(true)
+	_juice.clear()
+	_combo_count = 0
+	_outcome_presented = false
+	_celebration_length = 0.0
+	_celebration_elapsed = 0.0
+	_celebration_tier = 0
+	_waiting_for_combo = false
+	_preview_left = -1.0
 	_attempt = Attempt.new(Catalog.create_puzzle(_levels[_level_index]))
 	_puzzle = _attempt.puzzle
 	_busy = false
@@ -218,7 +248,7 @@ func _start_level() -> void:
 
 
 func _continue_from_result() -> void:
-	if _busy or not _is_result():
+	if _busy or _exit_locked() or not _is_result():
 		return
 	if not _result_saved:
 		await _save_result()
@@ -251,6 +281,8 @@ func _save_result() -> void:
 	else:
 		_result_saved = await Economy.record_loss(_level_index + 1)
 	_message = "" if _result_saved else tr("FLOW_SAVE_FAILED")
+	if not _outcome_presented:
+		_present_outcome()
 	_set_busy(false)
 
 
@@ -267,6 +299,10 @@ func _claim_continue(rewarded: bool) -> void:
 		await _leave_result()
 		_attempt.continue_run()
 		_attempt.result_exit_claimed = false
+		_outcome_presented = false
+		_combo_count = 0
+		_king.reset()
+		_king.idle_reactions_enabled = true
 		_result_saved = false
 		_message = ""
 		Analytics.record(&"puzzle_continued")
@@ -342,6 +378,8 @@ func _use_booster(booster: StringName, ring_id := -1) -> void:
 		_message = tr("FLOW_SAVE_FAILED")
 		_set_busy(false)
 		return
+	_combo_count = 0
+	_king.activity()
 	match booster:
 		&"rewind":
 			var previous := _puzzle.remaining.duplicate()
@@ -376,6 +414,8 @@ func _update_board() -> void:
 		_message = ""
 		Ads.set_gameplay_active(false, false)
 		Analytics.record(&"puzzle_won" if _puzzle.status == Puzzle.Status.WON else &"puzzle_lost")
+		if _puzzle.status == Puzzle.Status.LOST:
+			_present_outcome()
 		_save_result()
 	else:
 		Ads.set_gameplay_active(true, false)
@@ -390,7 +430,7 @@ func _refresh_interface() -> void:
 	var won := _puzzle.status == Puzzle.Status.WON
 	var offer := result and _attempt.can_continue()
 	var has_gears := not _puzzle.gear_links.is_empty()
-	_back_button.disabled = _busy
+	_back_button.disabled = _busy or _exit_locked()
 	_restart_button.visible = not result
 	_restart_button.disabled = _busy
 	_moves.text = tr("PUZZLE_MOVES") % _puzzle.moves_left
@@ -415,7 +455,12 @@ func _refresh_interface() -> void:
 	_continue_ad.visible = offer and Ads.supports_rewarded()
 	_continue_ad.disabled = _busy
 	_result_button.visible = result
-	_result_button.disabled = _busy
+	_result_button.disabled = _busy or _exit_locked()
+	_skip_button.visible = won and _can_skip()
+	_skip_button.disabled = _busy
+	_tier_label.visible = won and _celebration_tier > 0
+	if _tier_label.visible:
+		_tier_label.text = tr("JUICE_TIER") % _celebration_tier
 	if result:
 		if _result_saved:
 			_result_button.text = tr(("LEVEL_NEXT" if _level_index + 1 < _levels.size() else "FLOW_MAP") if won else "LEVEL_RETRY")
@@ -430,20 +475,31 @@ func _refresh_interface() -> void:
 		hint = tr("PUZZLE_GEARS") if has_gears else (tr("PUZZLE_TUTORIAL") if _level_index < 5 else "")
 	_hint.text = hint
 	_hint.position.y = 990 if result else 1006
-	for booster: StringName in Save.BOOSTERS:
+	var show_ad := not result and Ads.supports_rewarded() and Economy.can_claim_booster_ad(_level_index + 1)
+	var button_width := 154.0 if show_ad else 208.0
+	for index in Save.BOOSTERS.size():
+		var booster: StringName = Save.BOOSTERS[index]
 		var use: Button = _use_buttons[booster]
 		var buy: Button = _buy_buttons[booster]
+		var x := 36.0 + index * (button_width + 12.0)
+		for button: Button in [use, buy]:
+			button.position.x = x
+			button.custom_minimum_size.x = button_width
+			button.size.x = button_width
+			button.add_theme_font_size_override("font_size", 22 if show_ad else 25)
+			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var available := Economy.stock(booster, _level_index + 1)
 		use.text = "%s  ×%d" % [tr(BOOSTER_NAMES[booster]), available]
 		var selected := _selected_booster == booster
 		if selected != use.get_meta(&"selected", false):
 			use.set_meta(&"selected", selected)
 			Flow.style_button(use, selected)
+			use.add_theme_font_size_override("font_size", 22 if show_ad else 25)
 		use.visible = not result
 		use.disabled = _busy or not playing or available == 0
 		buy.visible = not result
 		buy.disabled = _busy or not playing or Economy.balance() < Economy.BOOSTER_COSTS[booster]
-	_booster_ad.visible = not result and Ads.supports_rewarded() and Economy.can_claim_booster_ad(_level_index + 1)
+	_booster_ad.visible = show_ad
 	_booster_ad.text = tr("BOOST_AD") % tr(BOOSTER_NAMES[_ad_booster()])
 	_booster_ad.disabled = _busy or not playing
 	if Flow.qa_enabled():
@@ -454,6 +510,9 @@ func _refresh_interface() -> void:
 		html.setAttribute("data-velokity-qa-level", str(_level_index + 1))
 		html.setAttribute("data-velokity-qa-busy", str(_busy))
 		html.setAttribute("data-velokity-qa-continue", str(offer))
+		html.setAttribute("data-velokity-qa-tier", str(_celebration_tier))
+		html.setAttribute("data-velokity-qa-locked", str(_exit_locked()))
+		html.setAttribute("data-velokity-qa-skip", str(_can_skip()))
 	queue_redraw()
 
 
@@ -461,32 +520,137 @@ func _pop_duration() -> float:
 	return 0.12 if Settings.get_value("calm_mode") else POP_DELAY
 
 
-func _process(delta: float) -> void:
-	_blink_left -= delta
-	if _blink_left <= 0.0:
-		if _king.texture == KING_IDLE:
-			_king.texture = KING_BLINK
-			_blink_left = 0.12
-		else:
-			_king.texture = KING_IDLE
-			_blink_left = randf_range(3.0, 6.0) - 0.12
+func _pop_wave() -> void:
+	var previous := _combo_count
+	for ring_id in _puzzle.pending:
+		var ring := _puzzle.rings[ring_id]
+		var gap := ring.gaps[0]
+		var start := gap.x + _shown[ring_id] * Puzzle.STEP_ANGLE + gap.y
+		_juice.pop_ring(BOARD.position + ring.center, ring.radius, start, TAU - gap.y)
+		_combo_count += 1
+	Audio.play_effect(&"ring_pop")
+	Settings.vibrate_tick()
+	_king.on_pop(_combo_count, previous)
+	if _combo_count >= 2:
+		_juice.show_combo(_combo_count)
+		Audio.play_effect(&"ring_combo", 1.0 + minf(0.8, (_combo_count - 2) * 0.15))
+		_preview_after(&"calm" if Settings.get_value("calm_mode") else &"combo", 0.16)
+	_puzzle.pop_wave()
+	_hammered = -1
+	_update_board()
 
+
+func _present_outcome() -> void:
+	_outcome_presented = true
+	_king.idle_reactions_enabled = false
+	if _puzzle.status == Puzzle.Status.LOST:
+		_king.react(JuiceRules.loss_pose())
+		Audio.play_effect(&"level_loss")
+		_preview_after(&"sad", 0.30)
+		return
+	var optimum: int = int(_levels[_level_index].optimum)
+	_celebration_tier = JuiceRules.win_tier(_puzzle.moves_left, _attempt.moves_used, optimum,
+			_attempt.used_booster, Economy.streak())
+	_celebration_length = JuiceRules.win_length(_celebration_tier, Settings.get_value("calm_mode"))
+	_waiting_for_combo = _king.combo_showing()
+	if not _waiting_for_combo:
+		_start_celebration()
+
+
+func _start_celebration() -> void:
+	_waiting_for_combo = false
+	_king.react(JuiceRules.win_pose(_celebration_tier))
+	_juice.cheer(_celebration_tier)
+	Audio.play_effect(StringName("win_%d" % _celebration_tier))
+	_preview_after(StringName("tier%d" % _celebration_tier), 0.27)
+
+
+func _tick_celebration(delta: float) -> void:
+	if _waiting_for_combo:
+		if not _king.combo_showing():
+			_start_celebration()
+		return
+	if _celebration_elapsed >= _celebration_length:
+		return
+	if _preview_left == -2.0 and _qa_juice == &"tier4" and _can_skip():
+		return
+	var had_skip := _can_skip()
+	var was_locked := _exit_locked()
+	var prior := _celebration_elapsed
+	_celebration_elapsed = minf(_celebration_length, _celebration_elapsed + delta)
+	if _celebration_tier >= 3 and prior < 0.83 and _celebration_elapsed >= 0.83 and _preview_left != -2.0:
+		_juice.encore(_celebration_tier)
+	if had_skip != _can_skip() or was_locked != _exit_locked():
+		_refresh_interface()
+
+
+func _exit_locked() -> bool:
+	return JuiceRules.blocks_exit(_celebration_length, _celebration_elapsed)
+
+
+func _can_skip() -> bool:
+	return not _waiting_for_combo and JuiceRules.can_skip(_celebration_length, _celebration_elapsed)
+
+
+func _skip_celebration() -> void:
+	if not _can_skip():
+		return
+	Audio.play_effect(&"button")
+	_celebration_elapsed = _celebration_length
+	_king.set_process(true)
+	_juice.set_process(true)
+	_king.reset()
+	_king.idle_reactions_enabled = false
+	_juice.clear()
+	_refresh_interface()
+
+
+func _preview_after(tag: StringName, delay: float) -> void:
+	if tag == _qa_juice and _preview_left == -1.0:
+		_preview_left = delay
+
+
+func _tick_preview(delta: float) -> void:
+	if _preview_left < 0.0:
+		return
+	_preview_left -= delta
+	if _preview_left > 0.0:
+		return
+	# Only QA exports hold these short poses, allowing browser captures on slow renderers.
+	_preview_left = -2.0
+	_king.set_process(false)
+	_juice.set_process(false)
+	var html: JavaScriptObject = JavaScriptBridge.get_interface("document").documentElement
+	html.setAttribute("data-velokity-qa-pose", String(_king.pose))
+	html.setAttribute("data-velokity-qa-combo", str(_juice.combo))
+	html.setAttribute("data-velokity-qa-particles", str(_juice.particle_count()))
+	html.setAttribute("data-velokity-qa-punch", str(_juice.punch.length()))
+	html.setAttribute("data-velokity-qa-juice", String(_qa_juice))
+
+
+func _process(delta: float) -> void:
 	if not _puzzle:
 		Audio.set_scrape(0.0)
 		return
+	if _stage_shift != _juice.punch:
+		_stage_shift = _juice.punch
+		_layout.position = _origin + _stage_shift
+		queue_redraw()
 	var settled := _animate_rings(delta)
 	_update_scrape()
+	if _pointer != NO_POINTER:
+		_king.activity()
 	if _puzzle.status == Puzzle.Status.RESOLVING:
 		# Let the ring finish sliding before it sparkles and pops.
 		if settled:
 			_pop_left -= delta
 			if _pop_left <= 0.0:
-				_puzzle.pop_wave()
-				_hammered = -1
-				_update_board()
+				_pop_wave()
 		queue_redraw()
 	elif not settled:
 		queue_redraw()
+	_tick_celebration(delta)
+	_tick_preview(delta)
 
 
 func _exit_tree() -> void:
@@ -545,6 +709,11 @@ func _clear_live() -> void:
 		_live[ring_id] = 0.0
 
 
+func _input(event: InputEvent) -> void:
+	if event.is_pressed() and (event is InputEventMouseButton or event is InputEventKey or event is InputEventScreenTouch):
+		_king.activity()
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.is_canceled():
 		if event.device != InputEvent.DEVICE_ID_EMULATION:
@@ -563,9 +732,9 @@ func _gui_input(event: InputEvent) -> void:
 
 func _press_or_release(pointer: int, point: Vector2, pressed: bool) -> void:
 	if pressed:
-		if _busy or not _puzzle or _pointer != NO_POINTER or _puzzle.status != Puzzle.Status.PLAYING or not BOARD.has_point(point - _origin):
+		if _busy or not _puzzle or _pointer != NO_POINTER or _puzzle.status != Puzzle.Status.PLAYING or not BOARD.has_point(point - _origin - _stage_shift):
 			return
-		_pressed_ring = _hit_ring(point - _origin - BOARD.position)
+		_pressed_ring = _hit_ring(point - _origin - _stage_shift - BOARD.position)
 		if _pressed_ring < 0:
 			return
 		_pointer = pointer
@@ -603,7 +772,7 @@ func _hit_ring(point: Vector2) -> int:
 
 
 func _ring_center(ring_id: int) -> Vector2:
-	return _origin + BOARD.position + _puzzle.rings[ring_id].center
+	return _origin + _stage_shift + BOARD.position + _puzzle.rings[ring_id].center
 
 
 func _drag(point: Vector2) -> void:
@@ -641,6 +810,10 @@ func _turn(ring_id: int, step: int, dragged := false) -> bool:
 	if _busy or not _attempt.turn(ring_id, step):
 		return false
 	_message = ""
+	_combo_count = 0
+	_king.on_turn(_puzzle.moves_left)
+	if _puzzle.moves_left <= 2 and _puzzle.status == Puzzle.Status.PLAYING:
+		_preview_after(&"panic", 0.30)
 	Audio.play_effect(&"ring_tick" if dragged else &"ring_turn")
 	Settings.vibrate_tick()
 	_update_board()
@@ -649,7 +822,7 @@ func _turn(ring_id: int, step: int, dragged := false) -> bool:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), INK)
-	draw_set_transform(_origin)
+	draw_set_transform(_origin + _stage_shift)
 	draw_texture_rect(_background, Rect2(-190, 14, 1100, 1100), false)
 	for side: int in [-1, 1]:
 		var x := 360.0 + side * 331.0
@@ -670,7 +843,7 @@ func _draw() -> void:
 	if not _puzzle:
 		return
 
-	draw_set_transform(_origin + BOARD.position)
+	draw_set_transform(_origin + _stage_shift + BOARD.position)
 	for link in _puzzle.gear_links:
 		if link.x in _puzzle.remaining and link.y in _puzzle.remaining:
 			var first := _puzzle.rings[link.x].center
@@ -684,7 +857,7 @@ func _draw() -> void:
 	for ring_id in _puzzle.pending:
 		_draw_sparkle(_puzzle.rings[ring_id])
 
-	draw_set_transform(_origin)
+	draw_set_transform(_origin + _stage_shift)
 	if _is_result():
 		_draw_result()
 
@@ -701,7 +874,7 @@ func _draw_ring(ring_id: int) -> void:
 		for fragment in 8:
 			var angle := TAU * fragment / 8.0
 			_diamond(ring.center + Vector2.from_angle(angle) * (ring.radius + 25.0 * progress),
-					6.0 * (1.0 - progress), Color(GOLD, sin(PI * progress)))
+					6.0 * (1.0 - progress), Color(GOLD, 0.55 * (1.0 - progress)))
 	_draw_ring_band(ring, from, to, color, 100)
 	for angle: float in [from, to]:
 		var tip := ring.center + Vector2.from_angle(angle) * ring.radius
@@ -753,7 +926,7 @@ func _covers_shown(ring_id: int, angle: float) -> bool:
 
 func _draw_sparkle(ring: Puzzle.Ring) -> void:
 	var progress := 1.0 - _pop_left / _pop_duration()
-	var glow := Color(CREAM, sin(progress * PI))
+	var glow := Color(GOLD, 0.18 + progress * 0.30)
 	for angle in [-1.9, 0.2, 2.25]:
 		var distance := ring.radius + 18.0 + progress * 12.0
 		_diamond(ring.center + Vector2.from_angle(angle) * distance, 6.0 + progress * 9.0, glow)
