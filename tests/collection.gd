@@ -100,10 +100,12 @@ static func _test_castle(check: Callable, save: Node, economy: Node) -> void:
 			layout_ok = layout_ok and (z is float or z is int) and int(z) == z and z >= 0 \
 					and task.y >= 0.19 and task.y <= 0.83 and task.scale > 0.0 and task.scale <= 1.0
 	check.call(layout_ok, "Castle items sit in the visible band with whole-number layers")
-	for index in range(1, 7):
-		check.call(ResourceLoader.exists("res://art/source/castle/throne_hall/item_%d.png" % index),
-				"Throne hall item %d art is present" % index)
-	check.call(ResourceLoader.exists("res://art/source/castle/throne_hall/background.png"), "Throne hall background art is present")
+	for area_id in ["throne_hall", "royal_garden"]:
+		for index in range(1, 7):
+			check.call(ResourceLoader.exists("res://art/source/castle/%s/item_%d.png" % [area_id, index]),
+					"%s item %d art is present" % [area_id, index])
+		check.call(ResourceLoader.exists("res://art/source/castle/%s/background.png" % area_id),
+				"%s background art is present" % area_id)
 	check.call(not await economy.build_castle_task("royal_garden", 0)
 			and not await economy.build_castle_task("throne_hall", 1), "Later areas and tasks cannot be purchased early")
 	var spent := 0
