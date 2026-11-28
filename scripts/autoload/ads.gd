@@ -7,6 +7,8 @@ signal banner_space_changed
 const AdsProvider := preload("res://scripts/ads/ads_provider.gd")
 const FakeAds := preload("res://scripts/ads/fake_ads.gd")
 const BridgeAds := preload("res://scripts/ads/bridge_ads.gd")
+const Monetization := preload("res://scripts/ads/monetization_config.gd")
+const DOUBLE_COINS := &"double_coins"
 const FREE_COINS := &"free_coins"
 const INTERSTITIAL := &"interstitial"
 const TIMEOUT_SECONDS := 45.0
@@ -25,7 +27,7 @@ var _reported_gameplay := false
 var _banner_shown := false
 var _timeout: Timer
 var _banner_space := 0.0
-var _banner_fits_viewport := true
+var _banner_fits_viewport := false
 var _browser: JavaScriptObject
 var _resize_callback: JavaScriptObject
 var _document: JavaScriptObject
@@ -80,7 +82,7 @@ func _process(_delta: float) -> void:
 
 func _on_browser_resize(_args: Array) -> void:
 	var width := float(_browser.innerWidth)
-	_banner_fits_viewport = width >= 600.0 and width > float(_browser.innerHeight)
+	_banner_fits_viewport = Monetization.banner_fits_viewport(width, float(_browser.innerHeight))
 	_sync_platform()
 
 
@@ -163,6 +165,12 @@ func banner_clearance() -> float:
 	return _provider.banner_clearance()
 
 
+func banner_clearance_in(viewport_height: float) -> float:
+	if _browser == null or float(_browser.innerHeight) <= 0.0:
+		return 0.0
+	return banner_clearance() * viewport_height / float(_browser.innerHeight)
+
+
 func supports_rewarded() -> bool:
 	return _provider.supports_rewarded()
 
@@ -172,16 +180,23 @@ func can_request_rewarded() -> bool:
 
 
 func request_rewarded(placement: StringName) -> bool:
-	if not can_request_rewarded() or placement not in [&"continue", &"booster", &"double_coins", FREE_COINS]:
+	if not can_request_rewarded() or placement not in [&"continue", &"booster", DOUBLE_COINS, FREE_COINS]:
 		return false
 	_begin(placement)
 	_provider.request_rewarded(placement, _request_id)
 	return true
 
 
+func watch_rewarded(placement: StringName) -> bool:
+	if not request_rewarded(placement):
+		return false
+	var outcome: Array = await rewarded_finished
+	return outcome[0] == placement and outcome[1]
+
+
 func request_interstitial_after_result(level: int) -> bool:
 	var now := Time.get_ticks_msec()
-	if _placement != &"" or not _provider.can_request_interstitial():
+	if Economy.no_ads() or _placement != &"" or not _provider.can_request_interstitial():
 		return false
 	if not _provider is BridgeAds and (level < 10 or now - _session_started < 120000 or now - _last_interstitial < 90000):
 		return false
@@ -211,7 +226,16 @@ func set_gameplay_banner(visible: bool) -> void:
 
 
 func allows_support_link() -> bool:
-	return _provider.allows_support_link()
+	if not OS.has_feature("web"):
+		return false
+	var platform: Object = get_node("/root/Bridge").platform
+	if platform != null and platform.is_external_links_allowed == false:
+		return false
+	var context: Variant = JSON.parse_string(str(JavaScriptBridge.eval("window.velokityHostContext?.() ?? '{}'", true)))
+	if not context is Dictionary or not context.has("host"):
+		return false
+	var id := str(platform.id) if platform != null and platform.id != null else ""
+	return Monetization.support_link_allowed(id, context.host, PackedStringArray(context.ancestors), context.embedded)
 
 
 func _sync_platform() -> void:
@@ -219,7 +243,7 @@ func _sync_platform() -> void:
 	if active != _reported_gameplay:
 		_reported_gameplay = active
 		_provider.set_gameplay_active(active)
-	var banner := active and _banner_wanted and _banner_fits_viewport
+	var banner := active and _banner_wanted and _banner_fits_viewport and not Economy.no_ads()
 	if banner != _banner_shown:
 		_banner_shown = banner
 		_provider.set_banner_visible(banner)

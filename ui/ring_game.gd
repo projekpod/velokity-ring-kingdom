@@ -50,6 +50,8 @@ var _booster_ad: Button
 var _attempt: Attempt
 var _busy := false
 var _result_saved := false
+var _win_bonus := Economy.WinBonus.new()
+var _double_button: Button
 var _rewards: Dictionary = {}
 var _message := ""
 var _selected_booster := &""
@@ -60,6 +62,8 @@ var _hammered := -1
 var _restart_button: Button
 var _result_button: Button
 var _origin := Vector2.ZERO
+var _stage_scale := 1.0
+var _double_offer := false
 var _layout := Control.new()
 var _king := KingActor.new()
 var _juice := BoardJuice.new()
@@ -129,6 +133,9 @@ func _ready() -> void:
 	_detail = _add_label("", Rect2(38, 961, 644, 48), 24, CREAM)
 	_hint = _add_label("", Rect2(38, 1006, 644, 53), 20, GOLD)
 	_result_button = _add_button("LEVEL_NEXT", Rect2(217, 1072, 286, 108), _continue_from_result)
+	_double_button = _add_button("RESULT_DOUBLE_COINS", Rect2(36, 1072, 354, 108), _claim_double_coins)
+	_double_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	Flow.style_button(_double_button, true)
 	_skip_button = _add_button("JUICE_SKIP", Rect2(209, 1184, 302, 96), _skip_celebration)
 	_continue_coins = _add_button("", Rect2(135, 719, 450, 98), _claim_continue.bind(false))
 	_continue_coins.text = tr("CONTINUE_COINS") % Economy.CONTINUE_COST
@@ -156,6 +163,7 @@ func _ready() -> void:
 			_qa_juice = StringName(showcase)
 
 	resized.connect(_place_layout)
+	Ads.banner_space_changed.connect(_place_layout)
 	_place_layout()
 	_levels = Catalog.load_levels()
 	if _levels.is_empty():
@@ -172,8 +180,16 @@ func _ready() -> void:
 
 
 func _place_layout() -> void:
-	_origin = (size - PAGE_SIZE) / 2.0
-	_layout.position = _origin + _stage_shift
+	var clearance := Ads.banner_clearance_in(size.y)
+	var safe_height := maxf(1.0, size.y - clearance)
+	_stage_scale = minf(1.0, safe_height / PAGE_SIZE.y)
+	_origin = (Vector2(size.x, safe_height) - PAGE_SIZE * _stage_scale) * 0.5
+	_layout.scale = Vector2.ONE * _stage_scale
+	_layout.position = _origin + _stage_shift * _stage_scale
+	if Flow.qa_enabled():
+		var html: JavaScriptObject = JavaScriptBridge.get_interface("document").documentElement
+		html.setAttribute("data-velokity-qa-banner", str(roundi(Ads.banner_clearance())))
+		html.setAttribute("data-velokity-qa-stage-bottom", str((_origin.y + PAGE_SIZE.y * _stage_scale) / maxf(1.0, size.y)))
 	queue_redraw()
 
 
@@ -244,6 +260,7 @@ func _start_level() -> void:
 	_selected_booster = &""
 	_message = ""
 	_rewards.clear()
+	_win_bonus = Economy.WinBonus.new()
 	_result_saved = false
 	_attempt.result_exit_claimed = false
 	_level_label.text = tr("LEVEL_NUMBER") % (_level_index + 1)
@@ -289,7 +306,8 @@ func _is_result() -> bool:
 func _save_result() -> void:
 	_set_busy(true)
 	if _puzzle.status == Puzzle.Status.WON:
-		_rewards = await Economy.record_win(_level_index + 1, _attempt.moves_used, _puzzle.moves_left, not _attempt.used_continue)
+		_rewards = await Economy.record_win(_level_index + 1, _attempt.moves_used, _puzzle.moves_left,
+				not _attempt.used_continue, _win_bonus)
 		_result_saved = not _rewards.is_empty()
 	else:
 		_result_saved = await Economy.record_loss(_level_index + 1)
@@ -299,13 +317,23 @@ func _save_result() -> void:
 	_set_busy(false)
 
 
+func _claim_double_coins() -> void:
+	if _busy or _exit_locked() or not _double_offer or _win_bonus.claimed:
+		return
+	_set_busy(true)
+	var granted := _win_bonus.rewarded or await Ads.watch_rewarded(Ads.DOUBLE_COINS)
+	var saved := granted and await Economy.claim_win_bonus(_win_bonus, granted)
+	_message = "" if saved else tr("FLOW_SAVE_FAILED" if granted else "BOOST_AD_FAILED")
+	_set_busy(false)
+
+
 func _claim_continue(rewarded: bool) -> void:
 	if _busy or not _attempt.can_continue():
 		return
 	_set_busy(true)
 	var granted: bool
 	if rewarded:
-		granted = await _watch_ad(&"continue") and await Economy.record_loss(_level_index + 1)
+		granted = await Ads.watch_rewarded(&"continue") and await Economy.record_loss(_level_index + 1)
 	else:
 		granted = await Economy.purchase_continue(_level_index + 1)
 	if granted:
@@ -325,20 +353,13 @@ func _claim_continue(rewarded: bool) -> void:
 	_set_busy(false)
 
 
-func _watch_ad(placement: StringName) -> bool:
-	if not Ads.request_rewarded(placement):
-		return false
-	var outcome: Array = await Ads.rewarded_finished
-	return outcome[0] == placement and outcome[1]
-
-
 func _claim_booster_ad() -> void:
 	var level := _level_index + 1
 	if _busy or _pointer != NO_POINTER or _puzzle.status != Puzzle.Status.PLAYING or not Economy.can_claim_booster_ad(level):
 		return
 	var booster := _ad_booster()
 	_set_busy(true)
-	var granted := await _watch_ad(&"booster")
+	var granted := await Ads.watch_rewarded(&"booster")
 	var saved := await Economy.grant_booster_ad(booster, level, granted)
 	_message = "" if saved else tr("FLOW_SAVE_FAILED" if granted else "BOOST_AD_FAILED")
 	_set_busy(false)
@@ -431,7 +452,7 @@ func _update_board() -> void:
 			_present_outcome()
 		_save_result()
 	else:
-		Ads.set_gameplay_active(true, false)
+		Ads.set_gameplay_active(true)
 	_refresh_interface()
 
 
@@ -454,7 +475,8 @@ func _refresh_interface() -> void:
 	_result_detail.visible = result
 	_result_detail.text = tr("PUZZLE_LOST_DETAIL") if not won else ""
 	if won and _result_saved:
-		_result_detail.text = tr("RESULT_COINS") % _rewards.coins
+		var total: int = _rewards.coins + (_win_bonus.amount if _win_bonus.claimed else 0)
+		_result_detail.text = tr("RESULT_COINS") % total
 		if _rewards.stars > 0:
 			_result_detail.text += "   ·   " + tr("RESULT_STAR")
 	elif result and not won and not offer:
@@ -478,6 +500,15 @@ func _refresh_interface() -> void:
 	_continue_coins.disabled = _busy or Economy.balance() < Economy.CONTINUE_COST
 	_continue_ad.visible = offer and Ads.supports_rewarded()
 	_continue_ad.disabled = _busy
+	_double_offer = won and _result_saved and (Ads.supports_rewarded() or _win_bonus.rewarded) \
+			and (_win_bonus.claimed or Economy.can_claim_win_bonus(_win_bonus))
+	_double_button.visible = _double_offer
+	_double_button.disabled = _busy or _exit_locked() or _win_bonus.claimed
+	_double_button.text = tr("RESULT_DOUBLE_DONE" if _win_bonus.claimed else (
+			"RESULT_SAVE" if _win_bonus.rewarded else "RESULT_DOUBLE_COINS"))
+	_result_button.position.x = 408.0 if _double_offer else 217.0
+	_result_button.custom_minimum_size.x = 276.0 if _double_offer else 286.0
+	_result_button.size.x = _result_button.custom_minimum_size.x
 	_result_button.visible = result
 	_result_button.disabled = _busy or _exit_locked()
 	_skip_button.visible = won and _can_skip()
@@ -535,6 +566,8 @@ func _refresh_interface() -> void:
 		html.setAttribute("data-velokity-qa-level", str(_level_index + 1))
 		html.setAttribute("data-velokity-qa-busy", str(_busy))
 		html.setAttribute("data-velokity-qa-continue", str(offer))
+		html.setAttribute("data-velokity-qa-double", str(_double_offer and not _double_button.disabled))
+		html.setAttribute("data-velokity-qa-double-claimed", str(_win_bonus.claimed))
 		html.setAttribute("data-velokity-qa-treasure", str(treasure))
 		html.setAttribute("data-velokity-qa-tier", str(_celebration_tier))
 		html.setAttribute("data-velokity-qa-locked", str(_exit_locked()))
@@ -660,7 +693,7 @@ func _process(delta: float) -> void:
 		return
 	if _stage_shift != _juice.punch:
 		_stage_shift = _juice.punch
-		_layout.position = _origin + _stage_shift
+		_layout.position = _origin + _stage_shift * _stage_scale
 		queue_redraw()
 	var settled := _animate_rings(delta)
 	_update_scrape()
@@ -758,9 +791,10 @@ func _gui_input(event: InputEvent) -> void:
 
 func _press_or_release(pointer: int, point: Vector2, pressed: bool) -> void:
 	if pressed:
-		if _busy or not _puzzle or _pointer != NO_POINTER or _puzzle.status != Puzzle.Status.PLAYING or not BOARD.has_point(point - _origin - _stage_shift):
+		var local := (point - _layout.position) / _stage_scale
+		if _busy or not _puzzle or _pointer != NO_POINTER or _puzzle.status != Puzzle.Status.PLAYING or not BOARD.has_point(local):
 			return
-		_pressed_ring = _hit_ring(point - _origin - _stage_shift - BOARD.position)
+		_pressed_ring = _hit_ring(local - BOARD.position)
 		if _pressed_ring < 0:
 			return
 		_pointer = pointer
@@ -773,7 +807,7 @@ func _press_or_release(pointer: int, point: Vector2, pressed: bool) -> void:
 	elif pointer == _pointer:
 		if _selected_booster != &"":
 			_pointer = NO_POINTER
-			if point.distance_to(_press_position) < DRAG_SLOP:
+			if point.distance_to(_press_position) < DRAG_SLOP * _stage_scale:
 				_use_booster(_selected_booster, _pressed_ring)
 			accept_event()
 			return
@@ -798,17 +832,17 @@ func _hit_ring(point: Vector2) -> int:
 
 
 func _ring_center(ring_id: int) -> Vector2:
-	return _origin + _stage_shift + BOARD.position + _puzzle.rings[ring_id].center
+	return _layout.position + (BOARD.position + _puzzle.rings[ring_id].center) * _stage_scale
 
 
 func _drag(point: Vector2) -> void:
 	if _busy or _selected_booster != &"":
 		return
-	if not _dragging and point.distance_to(_press_position) < DRAG_SLOP:
+	if not _dragging and point.distance_to(_press_position) < DRAG_SLOP * _stage_scale:
 		return
 	_dragging = true
 	var offset := point - _ring_center(_pressed_ring)
-	if offset.length() < HIT_RADIUS:
+	if offset.length() < HIT_RADIUS * _stage_scale:
 		# Ignore the angle near the center, where small motions can reverse it.
 		_previous_angle = NAN
 		return
@@ -848,7 +882,7 @@ func _turn(ring_id: int, step: int, dragged := false) -> bool:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), INK)
-	draw_set_transform(_origin + _stage_shift)
+	draw_set_transform(_layout.position, 0.0, _layout.scale)
 	draw_texture_rect(_background, Rect2(-190, 14, 1100, 1100), false)
 	for side: int in [-1, 1]:
 		var x := 360.0 + side * 331.0
@@ -869,7 +903,7 @@ func _draw() -> void:
 	if not _puzzle:
 		return
 
-	draw_set_transform(_origin + _stage_shift + BOARD.position)
+	draw_set_transform(_layout.position + BOARD.position * _stage_scale, 0.0, _layout.scale)
 	for link in _puzzle.gear_links:
 		if link.x in _puzzle.remaining and link.y in _puzzle.remaining:
 			var first := _puzzle.rings[link.x].center
@@ -883,7 +917,7 @@ func _draw() -> void:
 	for ring_id in _puzzle.pending:
 		_draw_sparkle(_puzzle.rings[ring_id])
 
-	draw_set_transform(_origin + _stage_shift)
+	draw_set_transform(_layout.position, 0.0, _layout.scale)
 	if _is_result():
 		_draw_result()
 

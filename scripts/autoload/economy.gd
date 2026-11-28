@@ -2,9 +2,17 @@ extends Node
 
 const SaveSchema := preload("res://scripts/autoload/save.gd")
 const Collection := preload("res://scripts/meta/collection.gd")
+const Wardrobe := preload("res://scripts/shop/wardrobe.gd")
+const FREE_COINS_AMOUNT := 25
 const MAX_COINS := Collection.BALANCE_LIMIT
 const CONTINUE_COST := 60
 const BOOSTER_COSTS := {&"rewind": 40, &"key": 80, &"hammer": 120}
+
+class WinBonus extends RefCounted:
+	var amount := 0
+	var rewarded := false
+	var claimed := false
+
 
 @onready var _save := get_node("/root/Save")
 @onready var _events := get_node("/root/Events")
@@ -59,6 +67,99 @@ func build_castle_task(area_id: String, task: int) -> bool:
 
 func treasures() -> Dictionary:
 	return _save.data.treasures.duplicate()
+
+
+func outfit() -> Dictionary:
+	return _save.data.cosmetics_equipped.duplicate()
+
+
+func owns_cosmetic(slot: String, id: String) -> bool:
+	var row := Wardrobe.item(slot, id)
+	return not row.is_empty() and (row[1] == 0 or _save.data.cosmetics_owned.has(id))
+
+
+func buy_cosmetic(slot: String, id: String) -> bool:
+	await _save.wait_for_pending_writes()
+	var row := Wardrobe.item(slot, id)
+	if row.is_empty() or owns_cosmetic(slot, id) or row[1] > balance():
+		return false
+	var next: Dictionary = _save.data.duplicate(true)
+	next.coins -= row[1]
+	next.cosmetics_owned[id] = true
+	return await _commit(next)
+
+
+func equip_cosmetic(slot: String, id: String) -> bool:
+	await _save.wait_for_pending_writes()
+	if slot not in Wardrobe.SLOTS or (id != "" and not owns_cosmetic(slot, id)):
+		return false
+	var next: Dictionary = _save.data.duplicate(true)
+	if id.is_empty() or Wardrobe.item(slot, id)[1] == 0:
+		next.cosmetics_equipped.erase(slot)
+	else:
+		next.cosmetics_equipped[slot] = id
+	if not await _commit(next):
+		return false
+	_events.cosmetics_changed.emit()
+	return true
+
+
+func no_ads() -> bool:
+	return _save.data.no_ads
+
+
+func free_coins_remaining(day := "") -> int:
+	if day.is_empty():
+		day = _local_date()
+	var used: int = _save.data.free_coins_claimed if _save.data.free_coins_date == day else 0
+	return SaveSchema.FREE_COINS_LIMIT - used
+
+
+func _local_date() -> String:
+	if OS.has_feature("web"):
+		var date: Variant = JavaScriptBridge.eval("window.velokityLocalDate?.()", true)
+		if date is String:
+			return date
+	return Time.get_date_string_from_system()
+
+
+func can_claim_free_coins() -> bool:
+	return free_coins_remaining() > 0 and FREE_COINS_AMOUNT <= MAX_COINS - balance()
+
+
+func claim_free_coins(granted: bool, day := "") -> bool:
+	if not granted:
+		return false
+	await _save.wait_for_pending_writes()
+	if day.is_empty():
+		day = _local_date()
+	var remaining := free_coins_remaining(day)
+	if not SaveSchema.is_local_date(day) or remaining <= 0 or FREE_COINS_AMOUNT > MAX_COINS - balance():
+		return false
+	var next: Dictionary = _save.data.duplicate(true)
+	next.coins += FREE_COINS_AMOUNT
+	next.free_coins_date = day
+	next.free_coins_claimed = SaveSchema.FREE_COINS_LIMIT - remaining + 1
+	return await _commit(next)
+
+
+func can_claim_win_bonus(win: WinBonus) -> bool:
+	return win.amount > 0 and not win.claimed and win.amount <= MAX_COINS - balance()
+
+
+func claim_win_bonus(win: WinBonus, granted: bool) -> bool:
+	await _save.wait_for_pending_writes()
+	if not can_claim_win_bonus(win):
+		return false
+	win.rewarded = win.rewarded or granted
+	if not win.rewarded:
+		return false
+	# Reserve the claim while persistence is in flight. A failed write can be retried.
+	win.claimed = true
+	if not await _set_balance(balance() + win.amount):
+		win.claimed = false
+		return false
+	return true
 
 
 func earn(amount: int) -> bool:
@@ -178,7 +279,7 @@ func _break_streak(level: int, price: int) -> bool:
 	return await _commit(next)
 
 
-func record_win(level: int, used: int, left: int, clean: bool) -> Dictionary:
+func record_win(level: int, used: int, left: int, clean: bool, win_bonus: WinBonus = null) -> Dictionary:
 	await _save.wait_for_pending_writes()
 	var id := str(level)
 	var first := best_moves(level) < 0
@@ -212,4 +313,6 @@ func record_win(level: int, used: int, left: int, clean: bool) -> Dictionary:
 			rewards["album_page"] = page + 1
 	if not await _commit(next):
 		return {}
+	if win_bonus != null:
+		win_bonus.amount = coins
 	return rewards

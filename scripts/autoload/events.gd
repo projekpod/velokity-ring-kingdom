@@ -10,3 +10,6 @@ signal coins_earned
 
 @warning_ignore("unused_signal")
 signal reduced_effects_enabled
+
+@warning_ignore("unused_signal")
+signal cosmetics_changed

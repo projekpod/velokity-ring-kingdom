@@ -1,6 +1,6 @@
 # Velokity: Ring Kingdom
 
-A portrait fairy-tale logic puzzle for everyone. Rotate interlocked rings, reveal the royal treasure and rebuild the castle with Stars. Play opens a three-chapter kingdom map with 60 levels and saved progress. The map also opens the Castle and Treasure Album. The bilingual title screen features King Velokity and links to Settings.
+A portrait fairy-tale logic puzzle for everyone. Rotate interlocked rings, reveal the royal treasure and rebuild the castle with Stars. Play opens a three-chapter kingdom map with 60 levels and saved progress. The map also opens the Castle, Treasure Album, and Shop. The bilingual title screen features King Velokity and links to Settings.
 
 ## Development
 
@@ -31,6 +31,14 @@ The browser QA script also builds the Throne Hall, checks the next area's unlock
 Regenerate the deterministic schema-2 catalog with `python3 tools/generate_levels.py`. Ring arrays use board pixels for `center` and `radius`, degrees for `gap` as [start, sweep], and steps from 0 to 11 for `step`. Gear links and solution moves reference zero-based ring indices. Each solution move records its ring and direction, with 1 clockwise and −1 counterclockwise. The random-win ratio is estimated from 1,024 seeded trials per level, each choosing uniformly among the live rings and both directions until the move limit or a win.
 
 Quality gates uploads both builds and the QA screenshots. After a successful main run, the Pages job deploys the public Web build if GitHub Pages uses GitHub Actions as its source. Autopilot is inactive unless Oz configures `CODEX_AUTOPILOT_TOKEN`.
+
+## Shop and ads
+
+The Shop previews cosmetics on the existing King sprites. Purchases cost in-game coins and equipped cosmetics appear on the title, level, and Castle screens. The three premium pieces add aura effects that stay still in Calm Mode.
+
+On hosts with rewarded ads, a win can double its base coins once, and Free Coins grants 25 coins per rewarded ad, five times per local date. The Coin Pack and No Ads offers are disabled placeholders. No Ads entitlement suppresses gameplay banners and result-exit interstitials. Trakteer is visible on direct web and itch.io when the host permits external links.
+
+Web QA exercises the live Bridge event order with a fixture, resizes banners, advances the browser's local date, and checks preview, purchase, equip, and unequip. The six T07 captures are under `docs/qa/t07/`.
 
 ## Castle and treasure art
 

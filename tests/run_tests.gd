@@ -5,6 +5,7 @@ const RingCoreTests := preload("res://tests/ring_core.gd")
 const KingJuiceTests := preload("res://tests/king_juice.gd")
 const GameFlowTests := preload("res://tests/game_flow.gd")
 const CollectionTests := preload("res://tests/collection.gd")
+const ShopTests := preload("res://tests/shop.gd")
 const RingFeelTests := preload("res://tests/ring_feel.gd")
 const TEST_SAVE := "user://foundation-test-save.json"
 
@@ -23,7 +24,7 @@ func _run() -> void:
 	var analytics := root.get_node("Analytics")
 	var ads := root.get_node("Ads")
 
-	check(SaveSchema.defaults().version == 3, "Save schema version")
+	check(SaveSchema.defaults().version == 4, "Save schema version")
 	check(SaveSchema.BRIDGE_KEY == "velokity-ring-kingdom-save", "Storage is isolated from the sister game")
 	var migrated := SaveSchema.migrate({
 		"coins": 31.0, "stars": -1, "settings": {"language": "id", "music_volume": 101, "calm_mode": true},
@@ -31,7 +32,7 @@ func _run() -> void:
 	check(migrated.coins == 31 and migrated.stars == 0, "Migration sanitizes balances")
 	check(migrated.settings.language == "id" and migrated.settings.calm_mode, "Migration retains valid preferences")
 	check(migrated.settings.music_volume == 100, "Migration rejects volume overflow")
-	check(SaveSchema.migrate({"version": 4}).is_empty(), "Migration rejects future schema")
+	check(SaveSchema.migrate({"version": 5}).is_empty(), "Migration rejects future schema")
 
 	var original_path: String = save.storage_path
 	var original_data: Dictionary = save.data
@@ -55,6 +56,7 @@ func _run() -> void:
 	check(analytics.count(&"puzzle_started") == 1 and analytics.count(&"unknown") == 0, "Analytics is a local allowlisted counter")
 	await GameFlowTests.run(check, self)
 	await CollectionTests.run(check, self)
+	await ShopTests.run(check, self)
 	DirAccess.remove_absolute(TEST_SAVE)
 	save.storage_path = original_path
 	save.data = original_data

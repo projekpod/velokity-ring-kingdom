@@ -91,10 +91,6 @@ func set_gameplay_active(active: bool) -> void:
 	_platform.send_message("gameplay_started" if active else "gameplay_stopped")
 
 
-func allows_support_link() -> bool:
-	return _platform.id == "mock" and _platform.is_external_links_allowed
-
-
 func abandon_request(request_id: int) -> void:
 	if _kind != Kind.NONE and _request_id == request_id:
 		# Bridge reports global ad state. Wait for its terminal event before accepting a new request.

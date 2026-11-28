@@ -1,7 +1,7 @@
 (() => {
   const events = new Map();
   const options = window.velokityPortalOptions ?? {};
-  const fixture = { calls: [], height: 78, minimumDelay: 0, audio: options.audio ?? true };
+  const fixture = { calls: [], height: 78, minimumDelay: 0, autoRewards: true, audio: options.audio ?? true };
   const storageKey = key => `qa-portal:${key}`;
   const checkInitialized = () => {
     if (!initialized) throw new Error("Bridge API called before initialize resolved");
@@ -10,6 +10,7 @@
   const connect = (name, callback) => events.set(name, callback);
   const emit = (name, value) => events.get(`${name}_state_changed`)?.(value);
   const modules = new Proxy({}, { get: () => ({ on() {} }) });
+  fixture.rewardedState = state => emit("rewarded", state);
   fixture.setPaused = value => emit("pause", value);
   fixture.setAudio = value => {
     fixture.audio = value;
@@ -42,7 +43,8 @@
       },
     },
     platform: {
-      id: "playgama",
+      id: options.platform ?? "playgama",
+      isExternalLinksAllowed: options.externalLinks ?? false,
       language: options.language ?? "en",
       get isAudioEnabled() { return fixture.audio; },
       on: connect,
@@ -81,10 +83,12 @@
       showRewarded(placement) {
         fixture.calls.push(`rewarded:${placement}`);
         emit("rewarded", "opened");
-        setTimeout(() => {
-          emit("rewarded", "rewarded");
-          emit("rewarded", "closed");
-        }, 200);
+        if (fixture.autoRewards) {
+          setTimeout(() => {
+            fixture.rewardedState("rewarded");
+            fixture.rewardedState("closed");
+          }, 200);
+        }
       },
     },
   };

@@ -6,7 +6,9 @@ signal _bridge_written(ok: bool)
 signal _queue_drained
 
 const Collection := preload("res://scripts/meta/collection.gd")
-const VERSION := 3
+const Wardrobe := preload("res://scripts/shop/wardrobe.gd")
+const VERSION := 4
+const FREE_COINS_LIMIT := 5
 const LEVEL_COUNT := 60
 const BOOSTERS := [&"rewind", &"key", &"hammer"]
 const VOLUME_SETTINGS := ["music_volume", "effects_volume"]
@@ -137,6 +139,11 @@ static func defaults() -> Dictionary:
 		"stars_spent": 0,
 		"castle": {},
 		"treasures": {},
+		"cosmetics_owned": {},
+		"cosmetics_equipped": {},
+		"free_coins_date": "",
+		"free_coins_claimed": 0,
+		"no_ads": false,
 		"unlocked_level": 1,
 		"best_moves": {},
 		"streak": 0,
@@ -221,7 +228,44 @@ static func migrate(raw: Dictionary) -> Dictionary:
 			for page in Collection.PAGE_COUNT:
 				if Collection.collected_on_page(result.treasures, page) == Collection.PAGE_SIZE:
 					Collection.grant_page_bonus(result)
+	if version >= 4:
+		_restore_shop(raw, result)
 	return result
+
+
+static func _restore_shop(raw: Dictionary, result: Dictionary) -> void:
+	var owns: Variant = raw.get("cosmetics_owned")
+	var equipped: Variant = raw.get("cosmetics_equipped")
+	for slot in Wardrobe.SLOTS:
+		for row: Array in Wardrobe.ITEMS[slot]:
+			var id: String = row[0]
+			if row[1] > 0 and owns is Dictionary and owns.get(id) is bool and owns[id]:
+				result.cosmetics_owned[id] = true
+				if equipped is Dictionary and equipped.get(slot) == id:
+					result.cosmetics_equipped[slot] = id
+	var day: Variant = raw.get("free_coins_date")
+	var count: Variant = raw.get("free_coins_claimed")
+	if day is String and is_local_date(day) and _is_version(count):
+		result.free_coins_date = day
+		result.free_coins_claimed = int(minf(count, FREE_COINS_LIMIT))
+	var no_ads: Variant = raw.get("no_ads")
+	if no_ads is bool:
+		result.no_ads = no_ads
+
+
+static func is_local_date(day: String) -> bool:
+	var parts := day.split("-")
+	if day.length() != 10 or parts.size() != 3 or not parts[0].is_valid_int() \
+			or not parts[1].is_valid_int() or not parts[2].is_valid_int():
+		return false
+	var year := int(parts[0])
+	var month := int(parts[1])
+	var date := int(parts[2])
+	if year < 1 or month < 1 or month > 12 or day != "%04d-%02d-%02d" % [year, month, date]:
+		return false
+	var leap := year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+	var lengths := [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+	return date >= 1 and date <= lengths[month - 1]
 
 
 static func _restore_castle(raw: Dictionary, result: Dictionary) -> void:

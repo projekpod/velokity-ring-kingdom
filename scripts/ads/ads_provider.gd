@@ -46,9 +46,5 @@ func set_gameplay_active(_active: bool) -> void:
 	pass
 
 
-func allows_support_link() -> bool:
-	return false
-
-
 func abandon_request(_request_id: int) -> void:
 	pass

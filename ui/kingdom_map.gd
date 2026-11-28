@@ -41,6 +41,7 @@ func _ready() -> void:
 	super()
 	button(tr("FLOW_TITLE"), Rect2(44, 38, 174, 108), go.bind("res://scenes/main.tscn"))
 	button(tr("SETTINGS_TITLE"), Rect2(502, 38, 174, 108), _open_settings)
+	button(tr("SHOP_TITLE"), Rect2(270, 38, 180, 108), go.bind("res://scenes/shop_screen.tscn"))
 	label(tr("MAP_TITLE"), Rect2(44, 144, 632, 72), 47)
 	label(tr("MAP_BALANCE") % [Economy.balance(), Economy.stars()], Rect2(44, 214, 632, 56), 24, GOLD)
 	var castle := button(tr("CASTLE_TITLE"), Rect2(44, 1142, 303, 96), go.bind("res://scenes/castle_screen.tscn"))

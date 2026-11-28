@@ -123,6 +123,24 @@
                 return Math.max(0, Math.min(window.innerHeight, window.innerHeight - top));
             };
 
+            window.velokityLocalDate = () => {
+                const date = new Date();
+                const fields = [date.getFullYear(), date.getMonth() + 1, date.getDate()];
+                return fields.map((value, index) => String(value).padStart(index === 0 ? 4 : 2, '0')).join('-');
+            };
+
+            window.velokityHostContext = () => {
+                const ancestors = Array.from(window.location.ancestorOrigins ?? []);
+                if (document.referrer) ancestors.push(document.referrer);
+                return JSON.stringify({
+                    host: window.location.hostname,
+                    ancestors: ancestors.flatMap(origin => {
+                        try { return [new URL(origin).hostname]; } catch { return []; }
+                    }),
+                    embedded: window.self !== window.top,
+                });
+            };
+
             window.velokityFirstScreenReady = () => {
                 loadingStatus.remove();
                 canvas.focus();

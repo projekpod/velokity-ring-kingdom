@@ -36,7 +36,7 @@ async function captureLevelFlow(page, canvas) {
   await capture("settings");
   await click(518, 898); // Calm Mode on, then off
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.calm_mode);
-  assert.equal((await saved()).version, 3);
+  assert.equal((await saved()).version, 4);
   await click(518, 898);
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.calm_mode === false);
   await click(131, 90);
@@ -74,7 +74,7 @@ async function captureLevelFlow(page, canvas) {
   assert.equal(win.unlocked_level, 2);
   assert.equal(win.bonus_boosters["2"].rewind, 1);
   await page.waitForFunction(() => document.documentElement.dataset.velokityQaLocked === "false");
-  await click(360, 1126); // Next
+  await click(546, 1126); // Next
   await waitForBoard(page, 2);
   await click(137, 85); // Map
   await waitForScreen(page, "map");
@@ -344,6 +344,183 @@ async function captureMeta() {
   }
 }
 
+async function captureShop() {
+  const page = await browser.newPage({
+    viewport: portrait, locale: "en-US", timezoneId: "Asia/Jakarta", deviceScaleFactor: 1,
+  });
+  const canvas = page.locator("canvas");
+  const errors = watchErrors(page);
+  const click = (x, y) => page.mouse.click(x, y);
+  const saved = () => page.evaluate(() => window.velokityPortalFixture.saved());
+  const state = (key, value) => page.waitForFunction(([key, value]) =>
+    document.documentElement.dataset[key] === value, [key, String(value)]);
+  const calls = placement => page.evaluate(placement =>
+    window.velokityPortalFixture.calls.filter(call => call === `rewarded:${placement}`).length, placement);
+  const capture = async name => {
+    const png = await canvas.screenshot();
+    assert(png.length > 5_000 && png.length <= 300_000, `Unexpected size for ${name}.png: ${png.length}`);
+    await writeFile(join(output, `${name}.png`), png);
+  };
+  const tabs = [
+    { slot: "cape", x: 145, choice: "sapphire", premium: "golden_silk", price: 1800, preview: [360, 655] },
+    { slot: "crown", x: 360, choice: "silver", premium: "sun_crown", price: 2000, preview: [360, 655] },
+    { slot: "fur", x: 575, choice: "lilac", premium: "golden_shaded", price: 2500, preview: [252, 765] },
+  ];
+  const banner = page.locator("#banner-container");
+  let coins = 9000;
+  try {
+    await page.clock.setFixedTime(new Date("2026-11-28T16:59:00Z"));
+    await page.route("**/playgama-bridge.js", route =>
+      route.fulfill({ contentType: "application/javascript", body: portalFixture }));
+    await page.addInitScript(() => {
+      const key = "qa-portal:velokity-ring-kingdom-save-qa";
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify({ version: 3, coins: 9000 }));
+    });
+    const url = new URL("web-qa/index.html", baseUrl);
+    await openGame(page, url, "title");
+    await click(360, 997);
+    await waitForScreen(page, "map");
+    await click(360, 90);
+    await waitForScreen(page, "shop");
+    await state("velokityQaSupport", false);
+    for (const tab of tabs) {
+      await click(tab.x, 201);
+      await state("velokityQaShopTab", tab.slot);
+      await click(...tab.preview);
+      await state("velokityQaShopItem", tab.choice);
+      await capture(`shop-${tab.slot}`);
+    }
+    assert.equal((await saved()).version, 3, "Preview never writes a save");
+
+    for (const { slot, x, premium, price } of tabs) {
+      await click(x, 201);
+      await state("velokityQaShopTab", slot);
+      await click(468, 765);
+      await state("velokityQaShopItem", premium);
+      await click(360, 875);
+      await page.waitForFunction(id => window.velokityPortalFixture.saved()?.cosmetics_owned?.[id], premium);
+      await state("velokityQaShopBusy", false);
+      coins -= price;
+      assert.equal((await saved()).coins, coins);
+      await click(360, 875);
+      await page.waitForFunction(([slot, id]) =>
+        window.velokityPortalFixture.saved()?.cosmetics_equipped?.[slot] === id, [slot, premium]);
+      await state("velokityQaShopBusy", false);
+    }
+    const outfit = Object.fromEntries(tabs.map(({ slot, premium }) => [slot, premium]));
+    assert.deepEqual((await saved()).cosmetics_equipped, outfit);
+    await capture("shop-premium-auras");
+    await click(360, 875); // Remove the equipped fur.
+    await page.waitForFunction(() => !window.velokityPortalFixture.saved()?.cosmetics_equipped?.fur);
+    await state("velokityQaShopBusy", false);
+    await click(468, 765);
+    await state("velokityQaShopItem", "golden_shaded");
+    await click(360, 875);
+    await page.waitForFunction(() => window.velokityPortalFixture.saved()?.cosmetics_equipped?.fur === "golden_shaded");
+    await state("velokityQaShopBusy", false);
+    assert.equal((await saved()).coins, coins);
+
+    await click(188, 1136); // Coin Pack stub.
+    await click(520, 1136); // No Ads stub.
+    assert.equal((await saved()).coins, coins);
+    assert.equal((await saved()).no_ads, false);
+    await page.evaluate(() => { window.velokityPortalFixture.autoRewards = false; });
+    await state("velokityQaFreeLeft", 5);
+    await click(510, 1022);
+    await state("velokityQaShopBusy", true);
+    await page.evaluate(() => window.velokityPortalFixture.rewardedState("closed"));
+    await state("velokityQaShopBusy", false);
+    assert.equal((await saved()).coins, coins);
+    await state("velokityQaFreeLeft", 5);
+    await page.evaluate(() => { window.velokityPortalFixture.autoRewards = true; });
+    for (let remaining = 4; remaining >= 0; remaining--) {
+      await click(510, 1022);
+      await state("velokityQaFreeLeft", remaining);
+      await state("velokityQaShopBusy", false);
+      coins += 25;
+      assert.equal((await saved()).coins, coins);
+      if (remaining === 1) await capture("shop-free-coins");
+    }
+    await click(510, 1022);
+    assert.equal(await calls("free_coins"), 6);
+    assert.equal((await saved()).free_coins_date, "2026-11-28");
+    await page.clock.setFixedTime(new Date("2026-11-28T17:00:00Z"));
+    await state("velokityQaFreeLeft", 5);
+    await click(510, 1022);
+    await state("velokityQaFreeLeft", 4);
+    await state("velokityQaShopBusy", false);
+    coins += 25;
+    assert.equal((await saved()).coins, coins);
+    assert.equal((await saved()).free_coins_date, "2026-11-29");
+
+    await click(116, 85);
+    await waitForScreen(page, "map");
+    await click(360, 458);
+    await waitForBoard(page, 1);
+    assert.equal(await banner.count(), 0);
+    await page.setViewportSize({ width: 590, height: 500 });
+    await state("velokityQaBanner", 0);
+    assert.equal(await banner.count(), 0);
+    await page.setViewportSize(landscape);
+    await banner.waitFor({ state: "visible" });
+    await state("velokityQaBanner", 78);
+    await page.evaluate(() => {
+      document.querySelector("#banner-container").style.height = "118px";
+    });
+    await state("velokityQaBanner", 118);
+    const box = await banner.boundingBox();
+    assert.equal(box.y + box.height, landscape.height);
+    const scaledBottom = await page.locator("html").getAttribute("data-velokity-qa-stage-bottom");
+    assert.ok(Math.abs(Number(scaledBottom) * landscape.height - box.y) < 1);
+    const ratio = (landscape.height - box.height) / portrait.height;
+    await click(landscape.width / 2 + (162 - 360) * ratio, 695 * ratio);
+    await waitForBoard(page, 1, "won", 3);
+    await banner.waitFor({ state: "detached" });
+    await page.setViewportSize(portrait);
+    await state("velokityQaDouble", true);
+    coins += 19;
+    assert.equal((await saved()).coins, coins);
+    await capture("win-double-coins");
+
+    await page.evaluate(() => { window.velokityPortalFixture.autoRewards = false; });
+    await click(209, 1126);
+    await state("velokityQaBusy", true);
+    await page.evaluate(() => window.velokityPortalFixture.rewardedState("closed"));
+    await state("velokityQaDouble", true);
+    assert.equal((await saved()).coins, coins);
+    await click(209, 1126);
+    await state("velokityQaBusy", true);
+    await page.evaluate(() => window.velokityPortalFixture.rewardedState("rewarded"));
+    assert.equal((await saved()).coins, coins);
+    await page.evaluate(() => window.velokityPortalFixture.rewardedState("closed"));
+    await state("velokityQaDoubleClaimed", true);
+    await state("velokityQaBusy", false);
+    coins += 19;
+    assert.equal((await saved()).coins, coins);
+    await click(209, 1126);
+    assert.equal(await calls("double_coins"), 2);
+    assert.deepEqual((await saved()).cosmetics_equipped, outfit);
+
+    await page.evaluate(() => {
+      const fixture = window.velokityPortalFixture;
+      fixture.seed(JSON.stringify({ ...fixture.saved(), no_ads: true }));
+    });
+    await page.setViewportSize(landscape);
+    await openGame(page, new URL("web-qa/index.html?qa_level=1", baseUrl), "title");
+    const scale = landscape.height / portrait.height;
+    await click(landscape.width / 2, 997 * scale);
+    await waitForBoard(page, 1);
+    await state("velokityQaBanner", 0);
+    assert.equal(await banner.count(), 0);
+    assert.deepEqual(errors, [], "Monetization and shop logged errors or warnings");
+    console.log("Verified cosmetics, local-day ad quota, double coins and banner clearance");
+  } catch (error) {
+    throw new Error(`T07 QA failed: ${errors.join("\n")}`, { cause: error });
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyTouch() {
   const page = await browser.newPage({
     viewport: { width: 360, height: 640 },
@@ -432,6 +609,7 @@ try {
   await captureLaterLevels();
   await captureJuiceScenarios();
   await captureMeta();
+  await captureShop();
 } finally {
   await browser.close();
 }

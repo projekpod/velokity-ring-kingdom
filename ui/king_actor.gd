@@ -3,6 +3,13 @@ extends Node2D
 signal tapped
 signal pose_changed(pose: StringName)
 
+const Wardrobe := preload("res://scripts/shop/wardrobe.gd")
+const RECOLOR := preload("res://ui/king_recolor.gdshader")
+const RAISED_PADS := {
+	&"celebrate": Vector4(0.246, 0.251, 0.790, 0.158),
+	&"cheer": Vector4(-1, -1, 0.786, 0.158),
+	&"panic": Vector4(0.253, 0.255, 0.707, 0.151),
+}
 const Rules := preload("res://scripts/juice/juice_rules.gd")
 const ART_ROOT := "res://art/source/velokity/"
 const SEAT := Vector2(345, 687)
@@ -25,6 +32,13 @@ var _idle_stage := &"idle"
 var _after_surprise := false
 var _followup := &""
 var _calm := false
+var _preview := false
+var _recolor := ShaderMaterial.new()
+var _tints := {}
+var _auras := {}
+
+@onready var _save := get_node("/root/Save")
+@onready var _economy := get_node("/root/Economy")
 
 @onready var _settings := get_node("/root/Settings")
 @onready var _events := get_node("/root/Events")
@@ -48,7 +62,11 @@ func _ready() -> void:
 		_hit.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	_hit.pressed.connect(_on_tap)
 	add_child(_hit)
+	_recolor.shader = RECOLOR
 	_events.settings_changed.connect(_read_calm)
+	_events.cosmetics_changed.connect(_read_outfit)
+	_save.startup_finished.connect(_read_outfit)
+	_read_outfit()
 	_read_calm()
 	reset()
 
@@ -108,8 +126,35 @@ func _on_tap() -> void:
 	tapped.emit()
 
 
+func preview_outfit(outfit: Dictionary) -> void:
+	_preview = true
+	_apply_outfit(outfit)
+
+
+func _read_outfit() -> void:
+	if not _preview:
+		_apply_outfit(_economy.outfit())
+
+
+func _apply_outfit(outfit: Dictionary) -> void:
+	_tints.clear()
+	_auras.clear()
+	for slot in Wardrobe.SLOTS:
+		var id: String = outfit.get(slot, "")
+		var row := Wardrobe.item(slot, id)
+		var active: bool = not row.is_empty() and row[1] > 0
+		var tint: Color = row[2] if active else Color.TRANSPARENT
+		_tints[slot] = tint
+		_recolor.set_shader_parameter(slot + "_tint", tint)
+		if active and Wardrobe.has_aura(slot, id):
+			_auras[slot] = tint
+	_sprite.material = _recolor if not outfit.is_empty() else null
+	queue_redraw()
+
+
 func _read_calm() -> void:
 	_calm = _settings.get_value("calm_mode")
+	queue_redraw()
 
 
 func _set_pose(next: StringName) -> void:
@@ -117,6 +162,8 @@ func _set_pose(next: StringName) -> void:
 		_transition = 0.0
 	pose = next
 	_sprite.texture = _art.get(pose)
+	_recolor.set_shader_parameter("crown_bottom", 0.27 if pose == &"sleepy" else 0.19)
+	_recolor.set_shader_parameter("raised_pads", RAISED_PADS.get(pose, Vector4(-1, -1, -1, -1)))
 	pose_changed.emit(next)
 	queue_redraw()
 
@@ -156,18 +203,19 @@ func _process(delta: float) -> void:
 	_sprite.rotation = sin(_clock * TAU / 3.7) * (0.004 if _calm else 0.013) + stretch * 0.09
 	var hopping := pose in [&"celebrate", &"panic"]
 	_sprite.position.y = -sin(_transition * PI) * (13.0 if _calm else 36.0) if hopping else 0.0
-	if _sprite.texture == null:
+	if _sprite.texture == null or (not _auras.is_empty() and not _calm):
 		queue_redraw()
 
 
 func _draw() -> void:
+	_draw_auras()
 	if _sprite.texture != null:
 		return
 	# Placeholder uses the same canvas and seat anchor as the art.
 	draw_set_transform(_sprite.position, _sprite.rotation, _sprite.scale)
 	var face := Vector2(350, 335) - SEAT
-	draw_circle(face + Vector2(0, 155), 175, Color("#9f384e"))
-	draw_circle(face, 188, Color("#818ba4"))
+	draw_circle(face + Vector2(0, 155), 175, _fallback_tint("cape", Color("#9f384e")))
+	draw_circle(face, 188, _fallback_tint("fur", Color("#818ba4")))
 	var eyes_closed := pose in [&"sleepy", &"laughing"] or (pose == &"idle" and _blink_left <= 0.0)
 	var wide := pose in [&"surprised", &"panic"]
 	for side: int in [-1, 1]:
@@ -189,4 +237,33 @@ func _draw() -> void:
 		face + Vector2(-103, -137), face + Vector2(-123, -244), face + Vector2(-44, -220),
 		face + Vector2(0, -274), face + Vector2(44, -220), face + Vector2(123, -244),
 		face + Vector2(103, -137),
-	]), Color("#efc477"))
+	]), _fallback_tint("crown", Color("#efc477")))
+
+
+func _fallback_tint(slot: String, standard: Color) -> Color:
+	var tint: Color = _tints.get(slot, Color.TRANSPARENT)
+	return tint if tint.a > 0.0 else standard
+
+
+func _draw_auras() -> void:
+	var center := Vector2(360, 384) - SEAT
+	var time := 0.0 if _calm else _clock
+	for index in Wardrobe.SLOTS.size():
+		var slot: String = Wardrobe.SLOTS[index]
+		if not _auras.has(slot):
+			continue
+		var tint: Color = _auras[slot]
+		var orbit := Vector2(307.0 + index * 23.0, 266.0 + index * 21.0)
+		var angle := index * 2.2 + time * (0.28 + index * 0.08)
+		var arc := PackedVector2Array()
+		for step in 41:
+			var point := center + Vector2.from_angle(angle + float(step) * TAU / 40.0) * orbit
+			arc.append(point)
+		draw_polyline(arc, Color(tint, 0.085 if _calm else 0.14), 14.0, true)
+		draw_polyline(arc, Color(tint, 0.28 if _calm else 0.48), 2.2, true)
+		for step in 7:
+			var theta := angle + float(step) * TAU / 7.0
+			var point := center + Vector2.from_angle(theta) * orbit
+			var length := 6.0 + (float(step % 3) * 2.0 if _calm else 3.0 + 3.0 * sin(time * 1.8 + theta))
+			draw_line(point - Vector2(length, 0), point + Vector2(length, 0), Color(tint, 0.8), 2.25, true)
+			draw_line(point - Vector2(0, length), point + Vector2(0, length), tint, 2.25, true)
