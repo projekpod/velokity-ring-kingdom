@@ -1,0 +1,18 @@
+{
+	"$schema": "https://bridge.playgama.com/v2/stable/schema.json",
+	"advertisement": {
+		"minimumDelayBetweenInterstitial": 90,
+		"interstitial": {
+			"preloadOnStart": true
+		},
+		"rewarded": {
+			"preloadOnStart": true
+		},
+		"useBuiltInErrorPopup": false,
+		"backfillId": ""
+	},
+	"payments": [],
+	"leaderboards": [],
+	"disableLoadingLogo": true,
+	"sendAnalyticsEvents": false
+}
