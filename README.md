@@ -1,6 +1,6 @@
 # Velokity: Ring Kingdom
 
-A portrait fairy-tale logic puzzle for everyone. Rotate interlocked rings, reveal the royal treasure and rebuild the castle with Stars. The foundation currently opens to a bilingual title screen with King Velokity.
+A portrait fairy-tale logic puzzle for everyone. Rotate interlocked rings, reveal the royal treasure and rebuild the castle with Stars. Play opens a 60-level catalog from the bilingual title screen with King Velokity.
 
 ## Development
 
@@ -11,6 +11,7 @@ Run the gates from the repository root:
 ```sh
 godot --headless --import
 godot --headless -s res://tests/run_tests.gd
+python3 -m unittest discover -s tools
 python3 tools/check_levels.py
 node --test .github/autopilot/*.test.mjs
 mkdir -p build/web build/web-qa
@@ -21,7 +22,9 @@ npm --prefix .github/qa ci
 npm --prefix .github/qa exec -- playwright install chromium
 ```
 
-Serve `build/` with `python3 -m http.server --bind 127.0.0.1 8765 --directory build`, then run `node .github/qa/capture.mjs http://127.0.0.1:8765/ build/qa-screenshots` in another terminal. The QA export exposes title state for browser checks. The public export omits those hooks.
+Serve `build/` with `python3 -m http.server --bind 127.0.0.1 8765 --directory build`, then run `node .github/qa/capture.mjs http://127.0.0.1:8765/ build/qa-screenshots` in another terminal. The Web QA preset exposes title and board state and accepts `?qa_level=20` to open a specific board through Play.
+
+Regenerate the deterministic schema-2 catalog with `python3 tools/generate_levels.py`. Ring arrays use board pixels for `center` and `radius`, degrees for `gap` as [start, sweep], and steps from 0 to 11 for `step`. Gear links and solution moves reference zero-based ring indices. Each solution move records its ring and direction, with 1 clockwise and −1 counterclockwise. The random-win ratio is estimated from 1,024 seeded trials per level, each choosing uniformly among the live rings and both directions until the move limit or a win.
 
 Quality gates uploads both builds and the QA screenshots. After a successful main run, the Pages job deploys the public Web build if GitHub Pages uses GitHub Actions as its source. Autopilot is inactive unless Oz configures `CODEX_AUTOPILOT_TOKEN`.
 

@@ -1,7 +1,7 @@
 extends Control
 
 const Puzzle := preload("res://scripts/rings/ring_puzzle.gd")
-const Demo := preload("res://scripts/rings/ring_demo.gd")
+const Catalog := preload("res://scripts/rings/level_catalog.gd")
 const Motion := preload("res://scripts/rings/ring_motion.gd")
 const KING_IDLE := preload("res://art/source/velokity/king_idle.png")
 const KING_BLINK := preload("res://art/source/velokity/king_idle_blink.png")
@@ -11,7 +11,7 @@ const BOARD := Rect2(60, 430, 600, 530)
 const INK := Color("#171229")
 const GOLD := Color("#efc477")
 const CREAM := Color("#fff1d9")
-const RING_COLORS := [Color("#e7ab53"), Color("#e86875"), Color("#69b8ee"), Color("#b389e3")]
+const RING_COLORS := [Color("#e7ab53"), Color("#e86875"), Color("#69b8ee"), Color("#b389e3"), Color("#6dd5b2")]
 const HIT_RADIUS := 54.0
 const DRAG_SLOP := 12.0
 const POP_DELAY := 0.30
@@ -26,6 +26,11 @@ const MOUSE_POINTER := -1
 const NO_POINTER := -2
 
 var _puzzle: Puzzle
+var _levels: Array
+var _level_index := 0
+var _level_label: Label
+var _restart_button: Button
+var _result_button: Button
 var _origin := Vector2.ZERO
 var _layout := Control.new()
 var _king := TextureRect.new()
@@ -33,7 +38,7 @@ var _background := GradientTexture2D.new()
 var _moves: Label
 var _result: Label
 var _detail: Label
-var _gears: Label
+var _hint: Label
 var _pop_left := 0.0
 var _blink_left := 0.0
 
@@ -61,13 +66,15 @@ func _ready() -> void:
 	_background.fill_to = Vector2(0.5, 0.0)
 	_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_layout)
-	_add_button("DEMO_BACK", Rect2(36, 31, 202, 108), _go_back)
-	_add_button("DEMO_RESTART", Rect2(482, 31, 202, 108), _restart)
-	_add_label(tr("DEMO_TITLE"), Rect2(38, 148, 644, 76), 44, CREAM)
+	_add_button("PUZZLE_BACK", Rect2(36, 31, 202, 108), _go_back)
+	_restart_button = _add_button("PUZZLE_RESTART", Rect2(482, 31, 202, 108), _restart)
+	_add_label(tr("PUZZLE_TITLE"), Rect2(38, 148, 644, 76), 44, CREAM)
+	_level_label = _add_label("", Rect2(49, 278, 177, 58), 25, GOLD)
 	_moves = _add_label("", Rect2(438, 278, 233, 58), 25, CREAM)
 	_result = _add_label("", Rect2(140, 680, 440, 74), 46, CREAM)
 	_detail = _add_label("", Rect2(38, 992, 644, 70), 26, CREAM)
-	_gears = _add_label(tr("DEMO_GEARS"), Rect2(76, 1068, 598, 76), 22, GOLD)
+	_hint = _add_label("", Rect2(76, 1068, 598, 76), 22, GOLD)
+	_result_button = _add_button("LEVEL_NEXT", Rect2(217, 1072, 286, 108), _continue_from_result)
 
 	_king.texture = KING_IDLE
 	_king.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -80,6 +87,17 @@ func _ready() -> void:
 
 	resized.connect(_place_layout)
 	_place_layout()
+	_levels = Catalog.load_levels()
+	if _levels.is_empty():
+		_result_button.hide()
+		_restart_button.hide()
+		_hint.hide()
+		_detail.text = tr("LEVEL_UNAVAILABLE")
+		return
+	if OS.has_feature("web") and OS.has_feature("qa"):
+		var query_level: Variant = JavaScriptBridge.eval('new URLSearchParams(location.search).get("qa_level")', true)
+		if query_level is String and query_level.is_valid_int():
+			_level_index = clampi(int(query_level) - 1, 0, _levels.size() - 1)
 	_restart()
 
 
@@ -104,7 +122,7 @@ func _add_label(text: String, rect: Rect2, font_size: int, color: Color) -> Labe
 	return label
 
 
-func _add_button(key: String, rect: Rect2, action: Callable) -> void:
+func _add_button(key: String, rect: Rect2, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = tr(key)
 	button.position = rect.position
@@ -121,6 +139,7 @@ func _add_button(key: String, rect: Rect2, action: Callable) -> void:
 		button.add_theme_stylebox_override(state, style)
 	button.pressed.connect(action)
 	_layout.add_child(button)
+	return button
 
 
 func _go_back() -> void:
@@ -132,7 +151,8 @@ func _restart() -> void:
 	if _puzzle:
 		Audio.play_effect(&"button")
 	_pointer = NO_POINTER
-	_puzzle = Demo.create()
+	_puzzle = Catalog.create_puzzle(_levels[_level_index])
+	_level_label.text = tr("LEVEL_NUMBER") % (_level_index + 1)
 	_shown.clear()
 	_speed.clear()
 	_live.clear()
@@ -144,28 +164,47 @@ func _restart() -> void:
 	_update_board()
 
 
+func _continue_from_result() -> void:
+	if _puzzle.status == Puzzle.Status.WON and _level_index + 1 < _levels.size():
+		_level_index += 1
+	elif _puzzle.status != Puzzle.Status.LOST:
+		return
+	_restart()
+
+
 func _update_board() -> void:
 	_pop_left = POP_DELAY if _puzzle.status == Puzzle.Status.RESOLVING else 0.0
-	_moves.text = tr("DEMO_MOVES") % _puzzle.moves_left
+	_moves.text = tr("PUZZLE_MOVES") % _puzzle.moves_left
 	_result.text = ""
-	_detail.text = tr("DEMO_TURN")
-	_gears.visible = true
+	_detail.text = tr("PUZZLE_TURN")
+	var playing := _puzzle.status == Puzzle.Status.PLAYING or _puzzle.status == Puzzle.Status.RESOLVING
+	var has_gears := not _puzzle.gear_links.is_empty()
+	_hint.visible = playing and (has_gears or _level_index < 5)
+	_hint.text = tr("PUZZLE_GEARS" if has_gears else "PUZZLE_TUTORIAL")
+	_restart_button.visible = playing
+	_result_button.hide()
 	match _puzzle.status:
 		Puzzle.Status.WON:
-			_result.text = tr("DEMO_WON")
-			_detail.text = tr("DEMO_WON_DETAIL")
-			_gears.hide()
+			_result.text = tr("PUZZLE_WON")
+			if _level_index + 1 < _levels.size():
+				_detail.text = tr("PUZZLE_WON_DETAIL")
+				_result_button.text = tr("LEVEL_NEXT")
+				_result_button.show()
+			else:
+				_detail.text = tr("LEVELS_COMPLETE")
 			Analytics.record(&"puzzle_won")
 		Puzzle.Status.LOST:
-			_result.text = tr("DEMO_LOST")
-			_detail.text = tr("DEMO_LOST_DETAIL")
-			_gears.hide()
+			_result.text = tr("PUZZLE_LOST")
+			_detail.text = tr("PUZZLE_LOST_DETAIL")
+			_result_button.text = tr("LEVEL_RETRY")
+			_result_button.show()
 			Analytics.record(&"puzzle_lost")
 	if OS.has_feature("web") and OS.has_feature("qa"):
 		var html: JavaScriptObject = JavaScriptBridge.get_interface("document").documentElement
 		html.setAttribute("data-velokity-qa-screen", "board")
 		html.setAttribute("data-velokity-qa-status", Puzzle.Status.keys()[_puzzle.status].to_lower())
 		html.setAttribute("data-velokity-qa-moves", str(_puzzle.moves_left))
+		html.setAttribute("data-velokity-qa-level", str(_level_index + 1))
 	queue_redraw()
 
 
@@ -179,6 +218,9 @@ func _process(delta: float) -> void:
 			_king.texture = KING_IDLE
 			_blink_left = randf_range(3.0, 6.0) - 0.12
 
+	if not _puzzle:
+		Audio.set_scrape(0.0)
+		return
 	var settled := _animate_rings(delta)
 	_update_scrape()
 	if _puzzle.status == Puzzle.Status.RESOLVING:
@@ -257,7 +299,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func _press_or_release(pointer: int, point: Vector2, pressed: bool) -> void:
 	if pressed:
-		if _pointer != NO_POINTER or _puzzle.status != Puzzle.Status.PLAYING or not BOARD.has_point(point - _origin):
+		if not _puzzle or _pointer != NO_POINTER or _puzzle.status != Puzzle.Status.PLAYING or not BOARD.has_point(point - _origin):
 			return
 		_pressed_ring = _hit_ring(point - _origin - BOARD.position)
 		if _pressed_ring < 0:
@@ -341,6 +383,7 @@ func _draw() -> void:
 		draw_line(Vector2(x, 210), Vector2(x, 1150), Color("#5c3d61"), 1.0, true)
 		_diamond(Vector2(x, 220), 5.0, GOLD)
 		_diamond(Vector2(x, 1140), 5.0, GOLD)
+	_panel(Rect2(49, 278, 177, 58), Color("#30203e"), Color("#98627b"), 20)
 	_panel(Rect2(438, 278, 233, 58), Color("#30203e"), Color("#98627b"), 20)
 	_panel(BOARD.grow(8), Color("#2e1e3b"), Color("#74506b"), 38)
 	_panel(BOARD, Color("#211931"), Color("#825574"), 31)
@@ -370,7 +413,8 @@ func _draw() -> void:
 		Puzzle.Status.WON, Puzzle.Status.LOST:
 			_draw_result()
 		_:
-			_draw_gear(Vector2(103, 1106))
+			if _hint.visible and not _puzzle.gear_links.is_empty():
+				_draw_gear(Vector2(103, 1106))
 
 
 func _draw_ring(ring_id: int) -> void:

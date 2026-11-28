@@ -33,7 +33,7 @@ func _ready() -> void:
 	_title = _make_label(74, 68, CREAM)
 	_tagline = _make_label(161, 24, Color("#d9bdda"))
 	_play = _make_button(Vector2(296, 108), 32, Color("#9c513f"))
-	_play.pressed.connect(_play_demo)
+	_play.pressed.connect(_play_levels)
 	_language = _make_button(Vector2(232, 108), 24, Color("#332142"))
 	_language.pressed.connect(_switch_language)
 	resized.connect(_layout)
@@ -91,7 +91,7 @@ func _refresh_text() -> void:
 	_series.text = tr("SERIES_TITLE")
 	_title.text = tr("GAME_TITLE")
 	_tagline.text = tr("TITLE_TAGLINE")
-	_play.text = tr("PLAY_DEMO")
+	_play.text = tr("PLAY_GAME")
 	var is_indonesian := TranslationServer.get_locale().get_slice("_", 0) == "id"
 	_language.text = "English" if is_indonesian else "Indonesia"
 	_language.tooltip_text = tr("LANGUAGE_SWITCH")
@@ -101,7 +101,7 @@ func _refresh_text() -> void:
 		html.setAttribute("data-velokity-qa-locale", "id" if is_indonesian else "en")
 
 
-func _play_demo() -> void:
+func _play_levels() -> void:
 	Audio.play_effect(&"button")
 	get_tree().change_scene_to_file("res://scenes/ring_game.tscn")
 
@@ -120,6 +120,7 @@ func _first_screen_ready() -> void:
 		html.setAttribute("data-velokity-qa-screen", "title")
 		html.removeAttribute("data-velokity-qa-status")
 		html.removeAttribute("data-velokity-qa-moves")
+		html.removeAttribute("data-velokity-qa-level")
 	Ads.notify_game_ready()
 
 

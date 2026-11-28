@@ -6,47 +6,68 @@ import { launch, openGame, watchErrors } from "./browser.mjs";
 const [baseUrl, output] = process.argv.slice(2);
 assert(baseUrl && output, "Usage: node .github/qa/capture.mjs <base-url> <output-dir>");
 const portalFixture = await readFile(new URL("./portal-fixture.js", import.meta.url), "utf8");
+const catalog = JSON.parse(await readFile(new URL("../../data/levels/catalog.json", import.meta.url), "utf8"));
 const browser = await launch();
 const portrait = { width: 720, height: 1280 };
 const landscape = { width: 1280, height: 800 };
 
-async function waitForBoard(page, status, moves) {
-  await page.waitForFunction(([status, moves]) => {
+async function waitForBoard(page, level, status = "playing", moves = catalog.levels[level - 1].move_limit) {
+  await page.waitForFunction(([level, status, moves]) => {
     const state = document.documentElement.dataset;
     return state.velokityQaScreen === "board" && state.velokityQaStatus === status
-      && state.velokityQaMoves === String(moves);
-  }, [status, moves], { timeout: 10_000 });
+      && state.velokityQaLevel === String(level) && state.velokityQaMoves === String(moves);
+  }, [level, status, moves], { timeout: 10_000 });
 }
 
-async function captureDemo(page, canvas) {
+async function captureLevelFlow(page, canvas) {
   const click = (x, y) => canvas.click({ position: { x, y } });
   await click(360, 997); // Play
-  await waitForBoard(page, "playing", 3);
-  await writeFile(join(output, "board-start.png"), await canvas.screenshot());
+  await waitForBoard(page, 1);
+  await writeFile(join(output, "level-01.png"), await canvas.screenshot());
 
-  // Drag the blue ring clockwise. Moving 12° leaves it at its initial step.
-  await page.mouse.move(614, 683);
+  // Drag the second ring clockwise. Moving 12° leaves it at its initial step.
+  await page.mouse.move(558, 695);
   await page.mouse.down();
-  await page.mouse.move(612, 705, { steps: 4 });
-  assert.equal(await page.locator("html").getAttribute("data-velokity-qa-moves"), "3");
-  await page.mouse.move(594, 746, { steps: 6 });
-  await waitForBoard(page, "playing", 2);
+  await page.mouse.move(555, 720, { steps: 4 });
+  assert.equal(await page.locator("html").getAttribute("data-velokity-qa-moves"), "4");
+  await page.mouse.move(535, 764, { steps: 6 });
+  await waitForBoard(page, 1, "playing", 3);
   await page.mouse.up();
 
-  await click(614, 683);
-  await click(614, 683);
-  await waitForBoard(page, "lost", 0);
-  await click(583, 85); // Restart
-  await waitForBoard(page, "playing", 3);
+  for (let move = 0; move < 3; move++) {
+    await click(558, 695);
+  }
+  await waitForBoard(page, 1, "lost", 0);
+  await click(360, 1126); // Retry
+  await waitForBoard(page, 1);
 
-  await click(106, 683); // Gold and linked red ring release together.
-  await waitForBoard(page, "playing", 2);
-  await click(360, 896);
-  await click(360, 896); // Purple releases, then blue follows.
-  await waitForBoard(page, "won", 0);
+  await click(162, 695); // One clockwise turn on gold wins level 1.
+  await waitForBoard(page, 1, "won", 3);
   await writeFile(join(output, "board-win.png"), await canvas.screenshot());
+  await click(360, 1126); // Next
+  await waitForBoard(page, 2);
   await click(137, 85); // Title
   await page.waitForFunction(() => document.documentElement.dataset.velokityQaScreen === "title");
+}
+
+async function captureLaterLevels() {
+  const page = await browser.newPage({ viewport: portrait, locale: "en-US", deviceScaleFactor: 1 });
+  const errors = watchErrors(page);
+  const canvas = page.locator("canvas");
+  try {
+    await page.route("**/playgama-bridge.js", route =>
+      route.fulfill({ contentType: "application/javascript", body: portalFixture }));
+    for (const level of [20, 40, 60]) {
+      await openGame(page, new URL(`web-qa/index.html?qa_level=${level}`, baseUrl), "title");
+      await canvas.click({ position: { x: 360, y: 997 } });
+      await waitForBoard(page, level);
+      await writeFile(join(output, `level-${level}.png`), await canvas.screenshot());
+    }
+    assert.deepEqual(errors, [], "Level previews logged errors or warnings");
+    console.log("Verified levels 20, 40 and 60");
+  } finally {
+    await page.close();
+  }
 }
 
 async function verifyTouch() {
@@ -64,10 +85,10 @@ async function verifyTouch() {
       route.fulfill({ contentType: "application/javascript", body: portalFixture }));
     await openGame(page, new URL("web-qa/index.html", baseUrl), "title");
     await canvas.tap({ position: { x: 180, y: 499 } });
-    await waitForBoard(page, "playing", 3);
+    await waitForBoard(page, 1);
     // Touch 23 CSS px inside the visible ring's centerline.
-    await canvas.tap({ position: { x: 284, y: 342 } });
-    await waitForBoard(page, "playing", 2);
+    await canvas.tap({ position: { x: 256, y: 348 } });
+    await waitForBoard(page, 1, "playing", 3);
     assert.deepEqual(errors, [], "Touch gameplay logged errors or warnings");
     console.log("Verified touch gameplay");
   } finally {
@@ -100,7 +121,7 @@ async function capture({ name, viewport, locale, qa, bridge }) {
     assert(screenshot.length > 5000 && screenshot.length < 1_000_000, "Unexpected screenshot size");
     await writeFile(join(output, `${name}.png`), screenshot);
     if (qa && bridge === "fixture") {
-      await captureDemo(page, canvas);
+      await captureLevelFlow(page, canvas);
       // The fixture supplies English despite the device locale, then stores the user's choice.
       await canvas.click({ position: { x: 360, y: 1128 } });
       await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.language === "id");
@@ -124,6 +145,7 @@ try {
   await capture({ name: "title-landscape", viewport: landscape, locale: "en-US", qa: false, bridge: "bundled" });
   await capture({ name: "title-no-bridge", viewport: portrait, locale: "en-US", qa: false, bridge: "missing" });
   await verifyTouch();
+  await captureLaterLevels();
 } finally {
   await browser.close();
 }
