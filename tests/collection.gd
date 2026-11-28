@@ -100,7 +100,7 @@ static func _test_castle(check: Callable, save: Node, economy: Node) -> void:
 			layout_ok = layout_ok and (z is float or z is int) and int(z) == z and z >= 0 \
 					and task.y >= 0.19 and task.y <= 0.83 and task.scale > 0.0 and task.scale <= 1.0
 	check.call(layout_ok, "Castle items sit in the visible band with whole-number layers")
-	for area_id in ["throne_hall", "royal_garden"]:
+	for area_id in ["throne_hall", "royal_garden", "treasury"]:
 		for index in range(1, 7):
 			check.call(ResourceLoader.exists("res://art/source/castle/%s/item_%d.png" % [area_id, index]),
 					"%s item %d art is present" % [area_id, index])
