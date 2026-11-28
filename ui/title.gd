@@ -13,6 +13,7 @@ var _title: Label
 var _tagline: Label
 var _play: Button
 var _language: Button
+var _settings_button: Button
 
 
 func _ready() -> void:
@@ -36,6 +37,8 @@ func _ready() -> void:
 	_play.pressed.connect(_play_levels)
 	_language = _make_button(Vector2(232, 108), 24, Color("#332142"))
 	_language.pressed.connect(_switch_language)
+	_settings_button = _make_button(Vector2(232, 108), 24, Color("#332142"))
+	_settings_button.pressed.connect(_open_settings)
 	resized.connect(_layout)
 	Events.settings_changed.connect(_refresh_text)
 	_refresh_text()
@@ -83,7 +86,8 @@ func _layout() -> void:
 	for label: Label in [_series, _title, _tagline]:
 		label.size.x = size.x
 	_play.position = Vector2((size.x - _play.size.x) / 2.0, top + 845)
-	_language.position = Vector2((size.x - _language.size.x) / 2.0, top + 974)
+	_language.position = Vector2(size.x / 2.0 - 242, top + 974)
+	_settings_button.position = Vector2(size.x / 2.0 + 10, top + 974)
 	queue_redraw()
 
 
@@ -92,6 +96,7 @@ func _refresh_text() -> void:
 	_title.text = tr("GAME_TITLE")
 	_tagline.text = tr("TITLE_TAGLINE")
 	_play.text = tr("PLAY_GAME")
+	_settings_button.text = tr("SETTINGS_TITLE")
 	var is_indonesian := TranslationServer.get_locale().get_slice("_", 0) == "id"
 	_language.text = "English" if is_indonesian else "Indonesia"
 	_language.tooltip_text = tr("LANGUAGE_SWITCH")
@@ -103,7 +108,13 @@ func _refresh_text() -> void:
 
 func _play_levels() -> void:
 	Audio.play_effect(&"button")
-	get_tree().change_scene_to_file("res://scenes/ring_game.tscn")
+	get_tree().change_scene_to_file("res://scenes/kingdom_map.tscn")
+
+
+func _open_settings() -> void:
+	Audio.play_effect(&"button")
+	get_tree().set_meta(&"settings_return", "res://scenes/main.tscn")
+	get_tree().change_scene_to_file("res://scenes/settings_screen.tscn")
 
 
 func _switch_language() -> void:

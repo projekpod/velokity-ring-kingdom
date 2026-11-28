@@ -20,3 +20,39 @@ LEVEL_NEXT,Next,Lanjut
 LEVEL_RETRY,Retry,Coba lagi
 LEVELS_COMPLETE,You opened every lock!,Semua gembok berhasil dibuka!
 LEVEL_UNAVAILABLE,Levels are unavailable.,Level tidak tersedia.
+FLOW_TITLE,Title,Judul
+FLOW_BACK,Back,Kembali
+FLOW_MAP,Map,Peta
+FLOW_SAVE_FAILED,Could not save. Try again.,Penyimpanan gagal. Coba lagi.
+MAP_TITLE,Kingdom Map,Peta Kerajaan
+MAP_BALANCE,Coins %d   ·   Stars %d,Koin %d   ·   Bintang %d
+MAP_CHAPTER,Chapter %d,Bab %d
+MAP_BEST,Best: %d moves,Terbaik: %d langkah
+MAP_LOCKED,Locked,Terkunci
+SETTINGS_TITLE,Settings,Pengaturan
+SETTINGS_SOUND,Sound effects,Efek suara
+SETTINGS_EFFECTS_VOLUME,Effects volume,Volume efek
+SETTINGS_MUSIC,Music,Musik
+SETTINGS_MUSIC_VOLUME,Music volume,Volume musik
+SETTINGS_VIBRATION,Vibration,Getar
+SETTINGS_CALM,Calm Mode,Mode Tenang
+SETTINGS_LANGUAGE,Language,Bahasa
+SETTINGS_ON,On,Aktif
+SETTINGS_OFF,Off,Nonaktif
+CONTINUE_COINS,+5 moves · %d coins,+5 langkah · %d koin
+CONTINUE_AD,+5 moves · Watch ad,+5 langkah · Lihat iklan
+CONTINUE_USED,Continue already used.,Tambahan langkah sudah dipakai.
+RESULT_COINS,+%d coins,+%d koin
+RESULT_STAR,+1 star,+1 bintang
+RESULT_BONUS,Next level bonus: %s,Bonus level berikutnya: %s
+RESULT_SAVE,Save result,Simpan hasil
+BOOST_REWIND,Rewind,Putar balik
+BOOST_KEY,Royal Key,Kunci Raja
+BOOST_HAMMER,Hammer,Palu
+BOOST_PRICE,%d coins,%d koin
+BOOST_AD,Watch ad for %s,Lihat iklan untuk %s
+BOOST_SELECT,Tap a ring or tap the booster again to cancel.,Ketuk cincin atau ketuk booster lagi untuk batal.
+BOOST_NO_KEY,This ring cannot be freed with the key.,Cincin ini tidak bisa dibuka dengan kunci.
+BOOST_NO_REWIND,Make a move before using Rewind.,Ambil satu langkah sebelum memakai Putar Balik.
+BOOST_AD_FAILED,No reward was granted.,Hadiah belum diberikan.
+STREAK_LEVEL,Streak %d/3,Streak %d/3

@@ -5,7 +5,9 @@ signal _bridge_read(ok: bool, value: Variant)
 signal _bridge_written(ok: bool)
 signal _queue_drained
 
-const VERSION := 1
+const VERSION := 2
+const LEVEL_COUNT := 60
+const BOOSTERS := [&"rewind", &"key", &"hammer"]
 const VOLUME_SETTINGS := ["music_volume", "effects_volume"]
 const PATH := "user://save.json"
 const BRIDGE_KEY := "velokity-ring-kingdom-save"
@@ -130,6 +132,13 @@ static func defaults() -> Dictionary:
 		"version": VERSION,
 		"coins": 0,
 		"stars": 0,
+		"unlocked_level": 1,
+		"best_moves": {},
+		"streak": 0,
+		"boosters": {"rewind": 1, "key": 1, "hammer": 1},
+		"bonus_boosters": {},
+		"booster_ad_levels": {},
+		"retry_levels": {},
 		"settings": {"sound": true, "music": true, "music_volume": 100, "effects_volume": 100, "vibration": true, "calm_mode": false, "language": ""},
 	}
 
@@ -154,6 +163,41 @@ static func migrate(raw: Dictionary) -> Dictionary:
 				result.settings[key] = value
 		if result.settings.language not in ["", "en", "id"]:
 			result.settings.language = ""
+	if version == VERSION:
+		for key in ["unlocked_level", "streak"]:
+			var value: Variant = raw.get(key)
+			if _is_version(value):
+				result[key] = clampi(int(minf(value, 2147483647)), 1 if key == "unlocked_level" else 0,
+						LEVEL_COUNT if key == "unlocked_level" else 2147483647)
+		var stock: Variant = raw.get("boosters")
+		if stock is Dictionary:
+			for booster in BOOSTERS:
+				var amount: Variant = stock.get(String(booster))
+				if _is_version(amount) and amount <= 2147483647:
+					result.boosters[String(booster)] = int(amount)
+		for key in ["best_moves", "bonus_boosters", "booster_ad_levels", "retry_levels"]:
+			var stored: Variant = raw.get(key)
+			if not stored is Dictionary:
+				continue
+			for level: int in range(1, LEVEL_COUNT + 1):
+				var id := str(level)
+				var value: Variant = stored.get(id)
+				match key:
+					"best_moves":
+						if _is_version(value) and value <= 2147483647:
+							result[key][id] = int(value)
+					"bonus_boosters":
+						if value is Dictionary:
+							var bonus := {}
+							for booster in BOOSTERS:
+								var amount: Variant = value.get(String(booster))
+								if _is_version(amount) and amount > 0 and amount <= 2147483647:
+									bonus[String(booster)] = int(amount)
+							if not bonus.is_empty():
+								result[key][id] = bonus
+					_:
+						if value is bool and value:
+							result[key][id] = true
 	return result
 
 

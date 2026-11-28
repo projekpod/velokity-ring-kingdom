@@ -1,6 +1,6 @@
 # Velokity: Ring Kingdom
 
-A portrait fairy-tale logic puzzle for everyone. Rotate interlocked rings, reveal the royal treasure and rebuild the castle with Stars. Play opens a 60-level catalog from the bilingual title screen with King Velokity.
+A portrait fairy-tale logic puzzle for everyone. Rotate interlocked rings, reveal the royal treasure and rebuild the castle with Stars. Play opens a three-chapter kingdom map with 60 levels and saved progress. The bilingual title screen features King Velokity and links to Settings.
 
 ## Development
 

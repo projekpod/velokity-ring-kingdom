@@ -99,6 +99,60 @@ func _rotate(ring_id: int, direction: int) -> void:
 	rings[ring_id].step = posmod(rings[ring_id].step + direction, STEP_COUNT)
 
 
+func snapshot() -> Dictionary:
+	var steps := PackedInt32Array()
+	for ring in rings:
+		steps.append(ring.step)
+	return {"steps": steps, "remaining": remaining.duplicate(), "moves_left": moves_left}
+
+
+func restore(previous: Dictionary) -> void:
+	for ring_id in rings.size():
+		rings[ring_id].step = previous.steps[ring_id]
+	remaining.assign(previous.remaining)
+	moves_left = previous.moves_left
+	_find_pending()
+
+
+func add_moves(amount: int) -> void:
+	moves_left += amount
+	_find_pending()
+
+
+func key_offset(ring_id: int) -> int:
+	if status != Status.PLAYING or ring_id not in remaining:
+		return 0
+	var ring := rings[ring_id]
+	var original := ring.step
+	for distance in range(1, ceili(STEP_COUNT * 0.5) + 1):
+		for direction in [1, -1]:
+			ring.step = posmod(original + distance * direction, STEP_COUNT)
+			if is_free(ring_id):
+				ring.step = original
+				return distance * direction
+	ring.step = original
+	return 0
+
+
+func align_key(ring_id: int) -> bool:
+	var offset := key_offset(ring_id)
+	if offset == 0:
+		return false
+	# A key unlocks the chosen ring directly, independently of its gears.
+	_rotate(ring_id, offset)
+	_find_pending()
+	return true
+
+
+func break_ring(ring_id: int) -> bool:
+	if status != Status.PLAYING or ring_id not in remaining:
+		return false
+	# Keep the broken ring visible until the normal release animation ends.
+	pending.assign([ring_id])
+	status = Status.RESOLVING
+	return true
+
+
 func pop_wave() -> void:
 	if status != Status.RESOLVING:
 		return

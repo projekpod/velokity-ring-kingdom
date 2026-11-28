@@ -11,43 +11,116 @@ const browser = await launch();
 const portrait = { width: 720, height: 1280 };
 const landscape = { width: 1280, height: 800 };
 
+async function waitForScreen(page, screen) {
+  await page.waitForFunction(screen => document.documentElement.dataset.velokityQaScreen === screen, screen);
+}
+
 async function waitForBoard(page, level, status = "playing", moves = catalog.levels[level - 1].move_limit) {
   await page.waitForFunction(([level, status, moves]) => {
     const state = document.documentElement.dataset;
     return state.velokityQaScreen === "board" && state.velokityQaStatus === status
-      && state.velokityQaLevel === String(level) && state.velokityQaMoves === String(moves);
-  }, [level, status, moves], { timeout: 10_000 });
+      && state.velokityQaLevel === String(level) && state.velokityQaMoves === String(moves)
+      && state.velokityQaBusy === "false";
+  }, [level, status, moves], { timeout: 15_000 });
 }
 
 async function captureLevelFlow(page, canvas) {
-  const click = (x, y) => canvas.click({ position: { x, y } });
+  const click = (x, y) => page.mouse.click(x, y);
+  const capture = async name => writeFile(join(output, `${name}.png`), await canvas.screenshot());
+  const saved = () => page.evaluate(() => window.velokityPortalFixture.saved());
   await click(360, 997); // Play
+  await waitForScreen(page, "map");
+  await capture("map");
+  await click(589, 90);
+  await waitForScreen(page, "settings");
+  await capture("settings");
+  await click(518, 898); // Calm Mode on, then off
+  await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.calm_mode);
+  assert.equal((await saved()).version, 2);
+  await click(518, 898);
+  await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.calm_mode === false);
+  await click(131, 90);
+  await waitForScreen(page, "map");
+  await click(360, 458);
   await waitForBoard(page, 1);
-  await writeFile(join(output, "level-01.png"), await canvas.screenshot());
+  await capture("level-01");
 
-  // Drag the second ring clockwise. Moving 12° leaves it at its initial step.
+  // Preserve the existing drag between detents and the clockwise snap.
   await page.mouse.move(558, 695);
   await page.mouse.down();
   await page.mouse.move(555, 720, { steps: 4 });
   assert.equal(await page.locator("html").getAttribute("data-velokity-qa-moves"), "4");
-  await page.mouse.move(535, 764, { steps: 6 });
+  await page.mouse.move(535, 764, { steps: 5 });
   await waitForBoard(page, 1, "playing", 3);
   await page.mouse.up();
+  await click(140, 1110); // Rewind
+  await waitForBoard(page, 1);
+  assert.equal((await saved()).boosters.rewind, 0);
+  await click(140, 1212); // Buy Rewind
+  await page.waitForFunction(() => window.velokityPortalFixture.saved()?.coins === 160);
+  await waitForBoard(page, 1);
+  await click(360, 85); // Free booster via rewarded ad
+  await page.waitForFunction(() => window.velokityPortalFixture.saved()?.booster_ad_levels["1"]);
+  await waitForBoard(page, 1);
+  assert.equal((await saved()).boosters.rewind, 2);
 
-  for (let move = 0; move < 3; move++) {
+  await click(162, 695); // Gold wins level 1.
+  await waitForBoard(page, 1, "won", 3);
+  await capture("board-win");
+  const win = await saved();
+  assert.equal(win.coins, 179);
+  assert.equal(win.stars, 1);
+  assert.equal(win.streak, 1);
+  assert.equal(win.unlocked_level, 2);
+  assert.equal(win.bonus_boosters["2"].rewind, 1);
+  await click(360, 1126); // Next
+  await waitForBoard(page, 2);
+  await click(137, 85); // Map
+  await waitForScreen(page, "map");
+  assert.equal(await page.locator("html").getAttribute("data-velokity-qa-unlocked"), "2");
+  await click(360, 458); // Replay level 1.
+  await waitForBoard(page, 1);
+  for (let move = 0; move < 4; move++) {
     await click(558, 695);
   }
   await waitForBoard(page, 1, "lost", 0);
+  await capture("continue");
+  assert.equal((await saved()).streak, 0);
+  await click(360, 770); // Coin continue
+  await waitForBoard(page, 1, "playing", 5);
+  assert.equal((await saved()).coins, 119);
+
+  // Alternate one reverse drag and one clockwise tap to spend all five moves.
+  for (let move = 0; move < 5; move++) {
+    if (move % 2 === 0) {
+      await page.mouse.move(558, 695);
+      await page.mouse.down();
+      await page.mouse.move(542, 636, { steps: 3 });
+      await page.mouse.up();
+    } else {
+      await click(558, 695);
+    }
+  }
+  await waitForBoard(page, 1, "lost", 0);
+  assert.equal(await page.locator("html").getAttribute("data-velokity-qa-continue"), "false");
   await click(360, 1126); // Retry
   await waitForBoard(page, 1);
 
-  await click(162, 695); // One clockwise turn on gold wins level 1.
-  await waitForBoard(page, 1, "won", 3);
-  await writeFile(join(output, "board-win.png"), await canvas.screenshot());
-  await click(360, 1126); // Next
-  await waitForBoard(page, 2);
-  await click(137, 85); // Title
-  await page.waitForFunction(() => document.documentElement.dataset.velokityQaScreen === "title");
+  for (let move = 0; move < 4; move++) {
+    await click(558, 695);
+  }
+  await waitForBoard(page, 1, "lost", 0);
+  await click(360, 875); // Rewarded continue
+  await waitForBoard(page, 1, "playing", 5);
+  assert.equal((await saved()).coins, 119);
+  const calls = await page.evaluate(() => window.velokityPortalFixture.calls);
+  assert.equal(calls.filter(call => call === "rewarded:continue").length, 1);
+  assert.equal(calls.filter(call => call === "interstitial").length, 4);
+
+  await click(137, 85);
+  await waitForScreen(page, "map");
+  await click(131, 90);
+  await waitForScreen(page, "title");
 }
 
 async function captureLaterLevels() {
@@ -55,12 +128,17 @@ async function captureLaterLevels() {
   const errors = watchErrors(page);
   const canvas = page.locator("canvas");
   try {
+    await page.addInitScript(() => {
+      const key = "qa-portal:velokity-ring-kingdom-save-qa";
+      localStorage.setItem(key, JSON.stringify({ version: 2, unlocked_level: 42 }));
+    });
     await page.route("**/playgama-bridge.js", route =>
       route.fulfill({ contentType: "application/javascript", body: portalFixture }));
     for (const level of [20, 40, 60]) {
       await openGame(page, new URL(`web-qa/index.html?qa_level=${level}`, baseUrl), "title");
       await canvas.click({ position: { x: 360, y: 997 } });
       await waitForBoard(page, level);
+      assert.ok(Number(await page.locator("html").getAttribute("data-velokity-qa-scroll")) > 0);
       await writeFile(join(output, `level-${level}.png`), await canvas.screenshot());
     }
     assert.deepEqual(errors, [], "Level previews logged errors or warnings");
@@ -85,6 +163,8 @@ async function verifyTouch() {
       route.fulfill({ contentType: "application/javascript", body: portalFixture }));
     await openGame(page, new URL("web-qa/index.html", baseUrl), "title");
     await canvas.tap({ position: { x: 180, y: 499 } });
+    await waitForScreen(page, "map");
+    await canvas.tap({ position: { x: 180, y: 229 } });
     await waitForBoard(page, 1);
     // Touch 23 CSS px inside the visible ring's centerline.
     await canvas.tap({ position: { x: 256, y: 348 } });
@@ -107,6 +187,14 @@ async function capture({ name, viewport, locale, qa, bridge }) {
         body: bridge === "fixture" ? portalFixture : "",
       }));
     }
+    if (qa && bridge === "fixture") {
+      await page.addInitScript(() => {
+        const key = "qa-portal:velokity-ring-kingdom-save-qa";
+        if (localStorage.getItem(key) === null) {
+          localStorage.setItem(key, JSON.stringify({ version: 1, coins: 200 }));
+        }
+      });
+    }
     const path = qa ? "web-qa/index.html" : "web/index.html?qa=title";
     const url = new URL(path, baseUrl);
     await openGame(page, url, qa ? "title" : null);
@@ -123,7 +211,7 @@ async function capture({ name, viewport, locale, qa, bridge }) {
     if (qa && bridge === "fixture") {
       await captureLevelFlow(page, canvas);
       // The fixture supplies English despite the device locale, then stores the user's choice.
-      await canvas.click({ position: { x: 360, y: 1128 } });
+      await canvas.click({ position: { x: 234, y: 1128 } });
       await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.language === "id");
       await page.waitForFunction(() => document.documentElement.dataset.velokityQaLocale === "id");
       await writeFile(join(output, "title-id.png"), await canvas.screenshot());

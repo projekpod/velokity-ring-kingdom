@@ -1,6 +1,6 @@
 extends Node
 
-const ALLOWED := [&"puzzle_started", &"puzzle_won", &"puzzle_lost"]
+const ALLOWED := [&"puzzle_started", &"puzzle_won", &"puzzle_lost", &"puzzle_continued"]
 var _counts: Dictionary = {}
 
 

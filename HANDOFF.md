@@ -2,13 +2,15 @@
 
 ## State
 
-T03 on `codex/t03-solver-levels` ships the 60-level schema-2 catalog. Play opens level 1, Next advances after a win, and Retry reloads the current level after a loss. Returning to the title ends the session. Persistent progress and the kingdom map belong to T04.
+T04 on `codex/t04-flow-economy` uses the T03 catalog and T02b's spring, drag, and ring audio. Play opens a three-chapter map that scrolls to the latest unlocked level. Previously cleared levels stay playable. The Settings screen opens from the title or map.
 
-The five tutorials use two or three rings. Gears debut at level 8, the finale has an optimum of 12 moves, and slack drops from three moves to one. Each level stores a proven optimal solution and a random-win ratio estimated from 1,024 seeded trials. Regenerate the catalog with `python3 tools/generate_levels.py`.
+Save v2 migrates v1 balances and preferences and adds unlocks, best move counts, streak, booster stock and per-level reward flags. First clears grant a Star and 10 coins plus three per remaining move. Replays grant three coins. Wins without a continue or retry advance the streak and grant a booster for the next level. Loss and continue break the streak. A run can continue once for five moves through 60 coins or a rewarded ad. Rewarded booster grants are capped at one per level and saved.
+
+The board uses the existing ring spring for Rewind, Royal Key, and Hammer. The key rotates the selected ring directly to its nearest release orientation. Rewind restores one turn while preserving later booster releases and any purchased move allowance. Result exits go through Ads for pacing.
 
 ## Local verification
 
-From the repository root:
+Run these commands from the repository root.
 
 ```sh
 godot --headless --import
@@ -23,12 +25,10 @@ python3 tools/report_web_size.py build/web
 node .github/qa/capture.mjs http://127.0.0.1:8765/ build/qa-screenshots
 ```
 
-The Godot runner passed 111 checks, including all 60 optimal solution replays. The Python suite passed 12 tests, the catalog gate verified all BFS optima in under 5 seconds, and the minimum gap-edge clearance was 3.002°. The 13 Autopilot tests and both Web exports passed. The public Web build is 41.09 MB.
-
-Chromium verified Next, Retry, both orientations, language persistence and mobile touch. Browser prerequisites are in README. The checked-in captures under `docs/qa/t03/` show the opening boards of levels 1, 20, 40 and 60.
+The Godot runner passed 161 checks, including migration, bonuses, both continue paths, purchases, booster use, the original ring feel and all 60 catalog solutions. The 12 Python tests and 13 Autopilot tests passed, and the Web export is 41.16 MB. Chromium exercises the map, Settings, drag and Rewind, purchases, the rewarded booster, win progression, Retry and both continue paths. See `docs/qa/t04/` for the map, board, win, continue and Settings captures. Browser prerequisites are in README.
 
 ## Next steps
 
-1. Build the kingdom map and persist completed and unlocked levels.
-2. Connect win and loss to the T04 economy, including continue offers and win rewards.
-3. Add and test Hammer, Rewind, Royal Key, the win streak and Calm Mode settings.
+1. Add T05 king expression swaps and reactions to gameplay events.
+2. Add pop and cascade effects, celebration tiers and Calm Mode variants.
+3. Extend T05 QA routes and capture the new reactions.
