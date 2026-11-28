@@ -36,7 +36,7 @@ async function captureLevelFlow(page, canvas) {
   await capture("settings");
   await click(518, 898); // Calm Mode on, then off
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.calm_mode);
-  assert.equal((await saved()).version, 2);
+  assert.equal((await saved()).version, 3);
   await click(518, 898);
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.calm_mode === false);
   await click(131, 90);
@@ -225,6 +225,124 @@ async function captureJuiceScenarios() {
   }
 }
 
+async function captureMeta() {
+  const page = await browser.newPage({ viewport: portrait, locale: "en-US", deviceScaleFactor: 1 });
+  const canvas = page.locator("canvas");
+  const errors = watchErrors(page);
+  const click = (x, y) => page.mouse.click(x, y);
+  const saved = () => page.evaluate(() => window.velokityPortalFixture.saved());
+  const capture = async name => {
+    const png = await canvas.screenshot();
+    assert(png.length > 5000 && png.length <= 300_000, `Unexpected size for ${name}.png: ${png.length}`);
+    await writeFile(join(output, `${name}.png`), png);
+  };
+  const attribute = (key, value) => page.waitForFunction(([key, value]) =>
+    document.documentElement.dataset[key] === value, [key, value]);
+  const waitForCastle = (area, built) => page.waitForFunction(([area, built]) => {
+    const state = document.documentElement.dataset;
+    return state.velokityQaScreen === "castle" && state.velokityQaCastle === area
+      && state.velokityQaBuilt === String(built) && state.velokityQaBusy === "false";
+  }, [area, built]);
+  try {
+    const url = new URL("web-qa/index.html", baseUrl);
+    await page.route("**/playgama-bridge.js", route =>
+      route.fulfill({ contentType: "application/javascript", body: portalFixture }));
+    await page.addInitScript(() => {
+      const key = "qa-portal:velokity-ring-kingdom-save-qa";
+      if (localStorage.getItem(key) === null) {
+        const bestMoves = Object.fromEntries(Array.from({ length: 15 }, (_, index) => [index + 1, 2]));
+        localStorage.setItem(key, JSON.stringify({ version: 2, stars: 15, unlocked_level: 16, best_moves: bestMoves }));
+      }
+    });
+
+    await openGame(page, url, "title");
+    await click(360, 997);
+    await waitForScreen(page, "map");
+    await attribute("velokityQaCastleReady", "true");
+    await click(196, 1190);
+    await waitForCastle("throne_hall", 0);
+    await capture("throne-hall-empty");
+    await click(627, 175);
+    await waitForCastle("throne_hall", 0);
+    for (let built = 1; built <= 6; built++) {
+      await click(360, 1187);
+      if (built === 1) {
+        await attribute("velokityQaPose", "happy");
+      }
+      await waitForCastle("throne_hall", built);
+      if (built === 3) {
+        const state = await saved();
+        assert.equal(state.stars, 10);
+        assert.equal(state.stars_earned, 15);
+        assert.equal(state.stars_spent, 5);
+        await capture("throne-hall-3-of-6");
+      }
+    }
+    await attribute("velokityQaPose", "celebrate");
+    await capture("castle-area-complete");
+    const restored = await saved();
+    assert.deepEqual(restored.castle, { throne_hall: 6 });
+    assert.equal(restored.stars, 0);
+    await click(627, 175);
+    await waitForCastle("royal_garden", 0);
+    await click(360, 1187);
+    assert.deepEqual(await saved(), restored);
+    await click(107, 79);
+    await waitForScreen(page, "map");
+    await attribute("velokityQaCastleReady", "false");
+
+    await page.evaluate(() => {
+      const clears = Array.from({ length: 45 }, (_, index) => index + 1).filter(level => level !== 5);
+      const bestMoves = Object.fromEntries(clears.map(level => [level, 2]));
+      window.velokityPortalFixture.seed(JSON.stringify({
+        version: 2, coins: 210, stars: 44, unlocked_level: 46, best_moves: bestMoves,
+      }));
+    });
+    await openGame(page, new URL("web-qa/index.html?qa_level=5", baseUrl), "title");
+    await click(360, 997);
+    await waitForBoard(page, 5);
+    // The catalog solution reverses the upper ring twice, then the lower-left ring once.
+    const reverse = async (x, y, radius, angle) => {
+      await page.mouse.move(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
+      await page.mouse.down();
+      await page.mouse.move(x + Math.cos(angle - Math.PI / 6) * radius,
+        y + Math.sin(angle - Math.PI / 6) * radius, { steps: 5 });
+      await page.mouse.up();
+    };
+    await reverse(360, 580, 103, -Math.PI / 2);
+    await waitForBoard(page, 5, "playing", 5);
+    await reverse(360, 580, 103, -Math.PI / 2);
+    await waitForBoard(page, 5, "playing", 4);
+    await reverse(263, 747, 109, Math.PI);
+    await waitForBoard(page, 5, "won", 3);
+    await attribute("velokityQaTreasure", "1");
+    const rewarded = await saved();
+    assert.equal(rewarded.coins, 329);
+    assert.equal(rewarded.boosters.key, 2);
+    assert.equal(Object.keys(rewarded.treasures).length, 9);
+    await capture("win-with-treasure");
+
+    await openGame(page, url, "title");
+    await click(360, 997);
+    await waitForScreen(page, "map");
+    await click(523, 1190);
+    await waitForScreen(page, "album");
+    await attribute("velokityQaAlbumPage", "1");
+    await attribute("velokityQaTreasures", "9");
+    await capture("album-page-1");
+    await click(587, 1160);
+    await attribute("velokityQaAlbumPage", "2");
+    await attribute("velokityQaTreasures", "0");
+    assert.deepEqual(await saved(), rewarded);
+    assert.deepEqual(errors, [], "Castle and Album logged errors or warnings");
+    console.log("Verified castle, treasure rewards and album pages");
+  } catch (error) {
+    throw new Error(`T06 QA failed: ${errors.join("\n")}`, { cause: error });
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyTouch() {
   const page = await browser.newPage({
     viewport: { width: 360, height: 640 },
@@ -312,6 +430,7 @@ try {
   await verifyTouch();
   await captureLaterLevels();
   await captureJuiceScenarios();
+  await captureMeta();
 } finally {
   await browser.close();
 }

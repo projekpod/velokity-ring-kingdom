@@ -3,6 +3,8 @@ extends Control
 const Puzzle := preload("res://scripts/rings/ring_puzzle.gd")
 const Catalog := preload("res://scripts/rings/level_catalog.gd")
 const Attempt := preload("res://scripts/rings/ring_attempt.gd")
+const Collection := preload("res://scripts/meta/collection.gd")
+const MetaArt := preload("res://ui/meta_art.gd")
 const Flow := preload("res://ui/flow_screen.gd")
 const Motion := preload("res://scripts/rings/ring_motion.gd")
 const KingActor := preload("res://ui/king_actor.gd")
@@ -38,6 +40,10 @@ var _streak_label: Label
 var _back_button: Button
 var _result_detail: Label
 var _result_bonus: Label
+var _treasure_art := MetaArt.new()
+var _treasure_label: Label
+var _album_bonus: Label
+var _displayed_treasure := 0
 var _continue_coins: Button
 var _continue_ad: Button
 var _booster_ad: Button
@@ -111,6 +117,13 @@ func _ready() -> void:
 	_result_detail = _add_label("", Rect2(122, 652, 476, 58), 26, CREAM)
 	_result_bonus = _add_label("", Rect2(122, 721, 476, 75), 25, GOLD)
 	_tier_label = _add_label("", Rect2(125, 805, 470, 58), 24, GOLD)
+	_treasure_art.position = Vector2(132, 790)
+	_treasure_art.size = Vector2(92, 92)
+	_treasure_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_treasure_art.hide()
+	_layout.add_child(_treasure_art)
+	_treasure_label = _add_label("", Rect2(232, 801, 350, 46), 23, CREAM)
+	_album_bonus = _add_label("", Rect2(225, 844, 364, 55), 19, GOLD)
 	_calm_label = _add_label(tr("JUICE_CALM"), Rect2(438, 388, 233, 35), 19, GOLD)
 	_calm_label.visible = Settings.get_value("calm_mode")
 	_detail = _add_label("", Rect2(38, 961, 644, 48), 24, CREAM)
@@ -450,6 +463,17 @@ func _refresh_interface() -> void:
 	_result_bonus.visible = won and _result_saved and (_rewards.bonus != &"" or finale)
 	if _result_bonus.visible:
 		_result_bonus.text = tr("LEVELS_COMPLETE") if finale else tr("RESULT_BONUS") % tr(BOOSTER_NAMES[_rewards.bonus])
+	var treasure: int = _rewards.get("treasure", 0) if won and _result_saved else 0
+	var page_completed: bool = treasure > 0 and _rewards.has("album_page")
+	_treasure_art.visible = treasure > 0
+	_treasure_label.visible = treasure > 0
+	_album_bonus.visible = page_completed
+	if treasure > 0 and treasure != _displayed_treasure:
+		_displayed_treasure = treasure
+		_treasure_art.treasure(treasure)
+		_treasure_label.text = tr("RESULT_TREASURE") % MetaArt.treasure_name(treasure)
+	if page_completed:
+		_album_bonus.text = tr("RESULT_ALBUM_BONUS") % [Collection.PAGE_COINS, Collection.PAGE_KEYS, tr("BOOST_KEY")]
 	_continue_coins.visible = offer
 	_continue_coins.disabled = _busy or Economy.balance() < Economy.CONTINUE_COST
 	_continue_ad.visible = offer and Ads.supports_rewarded()
@@ -459,6 +483,7 @@ func _refresh_interface() -> void:
 	_skip_button.visible = won and _can_skip()
 	_skip_button.disabled = _busy
 	_tier_label.visible = won and _celebration_tier > 0
+	_tier_label.position.y = 882 if treasure > 0 else 805
 	if _tier_label.visible:
 		_tier_label.text = tr("JUICE_TIER") % _celebration_tier
 	if result:
@@ -510,6 +535,7 @@ func _refresh_interface() -> void:
 		html.setAttribute("data-velokity-qa-level", str(_level_index + 1))
 		html.setAttribute("data-velokity-qa-busy", str(_busy))
 		html.setAttribute("data-velokity-qa-continue", str(offer))
+		html.setAttribute("data-velokity-qa-treasure", str(treasure))
 		html.setAttribute("data-velokity-qa-tier", str(_celebration_tier))
 		html.setAttribute("data-velokity-qa-locked", str(_exit_locked()))
 		html.setAttribute("data-velokity-qa-skip", str(_can_skip()))

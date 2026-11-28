@@ -1,7 +1,8 @@
 extends Node
 
 const SaveSchema := preload("res://scripts/autoload/save.gd")
-const MAX_COINS := 2147483647
+const Collection := preload("res://scripts/meta/collection.gd")
+const MAX_COINS := Collection.BALANCE_LIMIT
 const CONTINUE_COST := 60
 const BOOSTER_COSTS := {&"rewind": 40, &"key": 80, &"hammer": 120}
 
@@ -15,6 +16,49 @@ func balance() -> int:
 
 func stars() -> int:
 	return _save.data.stars
+
+
+func castle_built(area: Dictionary) -> int:
+	return _save.data.castle.get(area.id, 0)
+
+
+func castle_area_index() -> int:
+	var areas := Collection.areas()
+	for index in areas.size():
+		var area: Dictionary = areas[index]
+		if castle_built(area) < area.tasks.size():
+			return index
+	return areas.size()
+
+
+func castle_task_ready() -> bool:
+	var areas := Collection.areas()
+	var index := castle_area_index()
+	if index == areas.size():
+		return false
+	var area: Dictionary = areas[index]
+	return stars() >= int(area.tasks[castle_built(area)].cost)
+
+
+func build_castle_task(area_id: String, task: int) -> bool:
+	await _save.wait_for_pending_writes()
+	var areas := Collection.areas()
+	var index := castle_area_index()
+	if index == areas.size() or not castle_task_ready():
+		return false
+	var area: Dictionary = areas[index]
+	if area.id != area_id or castle_built(area) != task:
+		return false
+	var next: Dictionary = _save.data.duplicate(true)
+	var cost := int(area.tasks[task].cost)
+	next.stars -= cost
+	next.stars_spent += cost
+	next.castle[area_id] = task + 1
+	return await _commit(next)
+
+
+func treasures() -> Dictionary:
+	return _save.data.treasures.duplicate()
 
 
 func earn(amount: int) -> bool:
@@ -140,9 +184,10 @@ func record_win(level: int, used: int, left: int, clean: bool) -> Dictionary:
 	var first := best_moves(level) < 0
 	var next: Dictionary = _save.data.duplicate(true)
 	var coins := mini(10 + 3 * left if first else 3, MAX_COINS - balance())
-	var new_stars := int(first and stars() < MAX_COINS)
+	var new_stars := int(first and next.stars_earned < Collection.BALANCE_LIMIT)
 	next.coins += coins
 	next.stars += new_stars
+	next.stars_earned += new_stars
 	next.best_moves[id] = used if first else mini(best_moves(level), used)
 	next.unlocked_level = maxi(unlocked_level(), mini(level + 1, SaveSchema.LEVEL_COUNT))
 	var bonus := &""
@@ -156,6 +201,15 @@ func record_win(level: int, used: int, left: int, clean: bool) -> Dictionary:
 			pending[kind] = mini(pending.get(kind, 0) + 1, MAX_COINS)
 			next.bonus_boosters[next_id] = pending
 	next.retry_levels.erase(id)
+	var rewards := {"coins": coins, "stars": new_stars, "bonus": bonus}
+	var treasure := Collection.treasure_for_level(level) if first else 0
+	if treasure > 0 and not next.treasures.has(str(treasure)):
+		next.treasures[str(treasure)] = true
+		rewards["treasure"] = treasure
+		var page := Collection.page_for_treasure(treasure)
+		if Collection.collected_on_page(next.treasures, page) == Collection.PAGE_SIZE:
+			Collection.grant_page_bonus(next)
+			rewards["album_page"] = page + 1
 	if not await _commit(next):
 		return {}
-	return {"coins": coins, "stars": new_stars, "bonus": bonus}
+	return rewards

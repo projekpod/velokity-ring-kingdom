@@ -5,7 +5,8 @@ signal _bridge_read(ok: bool, value: Variant)
 signal _bridge_written(ok: bool)
 signal _queue_drained
 
-const VERSION := 2
+const Collection := preload("res://scripts/meta/collection.gd")
+const VERSION := 3
 const LEVEL_COUNT := 60
 const BOOSTERS := [&"rewind", &"key", &"hammer"]
 const VOLUME_SETTINGS := ["music_volume", "effects_volume"]
@@ -132,6 +133,10 @@ static func defaults() -> Dictionary:
 		"version": VERSION,
 		"coins": 0,
 		"stars": 0,
+		"stars_earned": 0,
+		"stars_spent": 0,
+		"castle": {},
+		"treasures": {},
 		"unlocked_level": 1,
 		"best_moves": {},
 		"streak": 0,
@@ -163,7 +168,7 @@ static func migrate(raw: Dictionary) -> Dictionary:
 				result.settings[key] = value
 		if result.settings.language not in ["", "en", "id"]:
 			result.settings.language = ""
-	if version == VERSION:
+	if version >= 2:
 		for key in ["unlocked_level", "streak"]:
 			var value: Variant = raw.get(key)
 			if _is_version(value):
@@ -198,7 +203,48 @@ static func migrate(raw: Dictionary) -> Dictionary:
 					_:
 						if value is bool and value:
 							result[key][id] = true
+	if version >= 3:
+		if raw.get("treasures") is Dictionary:
+			for treasure in range(1, Collection.TREASURE_COUNT + 1):
+				var id := str(treasure)
+				var collected: Variant = raw.treasures.get(id)
+				if collected is bool and collected:
+					result.treasures[id] = true
+		_restore_castle(raw, result)
+	else:
+		result.stars_earned = result.stars
+		if version == 2:
+			for id: String in result.best_moves:
+				var treasure := Collection.treasure_for_level(int(id))
+				if treasure > 0:
+					result.treasures[str(treasure)] = true
+			for page in Collection.PAGE_COUNT:
+				if Collection.collected_on_page(result.treasures, page) == Collection.PAGE_SIZE:
+					Collection.grant_page_bonus(result)
 	return result
+
+
+static func _restore_castle(raw: Dictionary, result: Dictionary) -> void:
+	var earned: Variant = raw.get("stars_earned")
+	result.stars_earned = int(earned) if _is_version(earned) and earned <= Collection.BALANCE_LIMIT else result.stars
+	var saved_castle: Variant = raw.get("castle")
+	if saved_castle is Dictionary:
+		for area: Dictionary in Collection.areas():
+			var count: Variant = saved_castle.get(area.id, 0)
+			if not _is_version(count):
+				break
+			var built := 0
+			for index in int(minf(count, area.tasks.size())):
+				var cost: int = int(area.tasks[index].cost)
+				if cost > result.stars_earned - result.stars_spent:
+					break
+				built += 1
+				result.stars_spent += cost
+			if built > 0:
+				result.castle[area.id] = built
+			if built < area.tasks.size():
+				break
+	result.stars = result.stars_earned - result.stars_spent
 
 
 static func _is_version(version: Variant) -> bool:

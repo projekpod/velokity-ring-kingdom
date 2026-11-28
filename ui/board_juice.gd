@@ -84,6 +84,13 @@ func pop_ring(center: Vector2, radius: float, start: float, sweep: float) -> voi
 		_punch_left = 0.18
 
 
+func sparkle(center: Vector2) -> void:
+	for index in (7 if _calm else 18):
+		var direction := Vector2.from_angle(randf() * TAU)
+		_spawn(center + direction * randf_range(18, 67), direction * randf_range(75, 170),
+				GOLD, randf_range(0.42, 0.69), true)
+
+
 func show_combo(count: int) -> void:
 	combo = count
 	_combo_label.text = tr("JUICE_COMBO") % count

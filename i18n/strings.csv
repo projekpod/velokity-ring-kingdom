@@ -61,3 +61,39 @@ JUICE_COMBO,Combo x%d,Kombo x%d
 JUICE_TIER,Celebration %d/4,Perayaan %d/4
 JUICE_SKIP,Skip celebration,Lewati perayaan
 JUICE_CALM,Calm Mode,Mode Tenang
+CASTLE_TITLE,Castle,Istana
+CASTLE_THRONE_HALL,Throne Hall,Balai Takhta
+CASTLE_ROYAL_GARDEN,Royal Garden,Taman Kerajaan
+CASTLE_TREASURY,Treasury,Ruang Harta
+CASTLE_PREVIOUS,Previous castle area,Area istana sebelumnya
+CASTLE_NEXT,Next castle area,Area istana berikutnya
+CASTLE_BALANCE,Stars %d  ·  %d/%d built,Bintang %d  ·  %d/%d selesai
+CASTLE_BUILD,Build item %d  ·  %d stars,Bangun benda %d  ·  %d bintang
+CASTLE_BUILD_ONE,Build item %d  ·  1 star,Bangun benda %d  ·  1 bintang
+CASTLE_NEED_STARS,Short by %d,Bintang kurang %d
+CASTLE_AREA_DONE,Area restored!,Area selesai dipugar!
+CASTLE_ALL_DONE,Castle restored!,Istana selesai dipugar!
+CASTLE_TASK_READY,A castle task is ready,Satu tugas istana siap dikerjakan
+ALBUM_TITLE,Treasure Album,Album Harta
+MAP_ALBUM,Album,Album
+ALBUM_PREVIOUS,Previous album page,Halaman album sebelumnya
+ALBUM_NEXT,Next album page,Halaman album berikutnya
+ALBUM_COUNT,%d/%d treasures collected,%d/%d harta terkumpul
+ALBUM_UNFOUND,Undiscovered,Belum ditemukan
+ALBUM_PAGE,Page %d / %d,Halaman %d / %d
+ALBUM_BONUS,Page bonus  ·  %d coins + %d %s,Bonus halaman  ·  %d koin + %d %s
+ALBUM_BONUS_CLAIMED,Bonus received  ·  %d coins + %d %s,Bonus diterima  ·  %d koin + %d %s
+RESULT_TREASURE,Found %s,Menemukan %s
+RESULT_ALBUM_BONUS,Album bonus +%d coins +%d %s,Bonus album +%d koin +%d %s
+TREASURE_01,Rose Quartz,Kuarsa Mawar
+TREASURE_02,Silver Key,Kunci Perak
+TREASURE_03,Jade Vase,Vas Giok
+TREASURE_04,Royal Medallions,Medali Kerajaan
+TREASURE_05,Lion Crest,Lambang Singa
+TREASURE_06,Sapphire Crown,Mahkota Safir
+TREASURE_07,Garden Posy,Rangkaian Bunga
+TREASURE_08,Amethyst,Amethyst
+TREASURE_09,Regent’s Coffer,Peti Wali Raja
+TREASURE_10,Moon Vase,Vas Bulan
+TREASURE_11,Emerald Key,Kunci Zamrud
+TREASURE_12,Velokity’s Crown,Mahkota Velokity

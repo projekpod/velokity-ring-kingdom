@@ -15,7 +15,7 @@ static func run(check: Callable, tree: SceneTree) -> void:
 
 static func _test_migration(check: Callable) -> void:
 	var migrated := SaveSchema.migrate({"version": 1, "coins": 74, "stars": 3, "settings": {"sound": false}})
-	check.call(migrated.version == 2 and migrated.coins == 74 and migrated.stars == 3
+	check.call(migrated.version == 3 and migrated.coins == 74 and migrated.stars == 3
 			and not migrated.settings.sound, "Migration preserves v1 currency and preferences")
 	check.call(migrated.unlocked_level == 1 and migrated.best_moves.is_empty() and migrated.streak == 0
 			and migrated.boosters == {"rewind": 1, "key": 1, "hammer": 1}, "Migration initializes v2 progress and stock")

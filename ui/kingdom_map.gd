@@ -2,7 +2,7 @@ extends "res://ui/flow_screen.gd"
 
 const Catalog := preload("res://scripts/rings/level_catalog.gd")
 const CHAPTER_SIZE := 20
-const MAP_VIEW := Rect2(44, 278, 632, 956)
+const MAP_VIEW := Rect2(44, 278, 632, 844)
 
 var _scroll := ScrollContainer.new()
 var _path := PathBoard.new()
@@ -43,6 +43,11 @@ func _ready() -> void:
 	button(tr("SETTINGS_TITLE"), Rect2(502, 38, 174, 108), _open_settings)
 	label(tr("MAP_TITLE"), Rect2(44, 144, 632, 72), 47)
 	label(tr("MAP_BALANCE") % [Economy.balance(), Economy.stars()], Rect2(44, 214, 632, 56), 24, GOLD)
+	var castle := button(tr("CASTLE_TITLE"), Rect2(44, 1142, 303, 96), go.bind("res://scenes/castle_screen.tscn"))
+	button(tr("MAP_ALBUM"), Rect2(373, 1142, 303, 96), go.bind("res://scenes/treasure_album.tscn"))
+	var task_ready := Economy.castle_task_ready()
+	if task_ready:
+		_add_task_notification(castle)
 	_scroll.position = MAP_VIEW.position
 	_scroll.size = MAP_VIEW.size
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -80,11 +85,27 @@ func _ready() -> void:
 	qa_screen("map")
 	if qa_enabled():
 		var html: JavaScriptObject = JavaScriptBridge.get_interface("document").documentElement
+		html.setAttribute("data-velokity-qa-castle-ready", str(task_ready))
 		html.setAttribute("data-velokity-qa-unlocked", str(latest))
 		html.setAttribute("data-velokity-qa-scroll", str(_scroll.scroll_vertical))
 		var requested: Variant = JavaScriptBridge.eval('new URLSearchParams(location.search).get("qa_level")', true)
 		if requested is String and requested.is_valid_int() and int(requested) in range(1, levels.size() + 1):
 			_open_level(int(requested))
+
+
+func _add_task_notification(castle: Button) -> void:
+	var dot := Panel.new()
+	dot.position = Vector2(265, 18)
+	dot.size = Vector2(16, 16)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.set_corner_radius_all(8)
+	style.bg_color = Color("#f07681")
+	style.border_color = CREAM
+	style.set_border_width_all(2)
+	dot.add_theme_stylebox_override("panel", style)
+	castle.add_child(dot)
+	castle.accessibility_description = tr("CASTLE_TASK_READY")
 
 
 func _add_chapter(index: int, y: float) -> void:

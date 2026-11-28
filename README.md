@@ -1,6 +1,6 @@
 # Velokity: Ring Kingdom
 
-A portrait fairy-tale logic puzzle for everyone. Rotate interlocked rings, reveal the royal treasure and rebuild the castle with Stars. Play opens a three-chapter kingdom map with 60 levels and saved progress. The bilingual title screen features King Velokity and links to Settings.
+A portrait fairy-tale logic puzzle for everyone. Rotate interlocked rings, reveal the royal treasure and rebuild the castle with Stars. Play opens a three-chapter kingdom map with 60 levels and saved progress. The map also opens the Castle and Treasure Album. The bilingual title screen features King Velokity and links to Settings.
 
 ## Development
 
@@ -26,8 +26,17 @@ Serve `build/` with `python3 -m http.server --bind 127.0.0.1 8765 --directory bu
 
 The Web QA preset accepts `qa_juice=panic`, `sad`, `tier1`, or `tier4` on level 1 and `combo` or `calm` on level 32. Combine it with `qa_level` and play the corresponding sequence to hold the pose for a screenshot. The capture script prepares the streak and Calm Mode settings, plays all six scenarios, and verifies that tier 4 can be skipped.
 
+The browser QA script also builds the Throne Hall, checks the next area's unlock, wins level 5 for a treasure, and checks both Album pages. The five T06 captures are under `docs/qa/t06/`.
+
 Regenerate the deterministic schema-2 catalog with `python3 tools/generate_levels.py`. Ring arrays use board pixels for `center` and `radius`, degrees for `gap` as [start, sweep], and steps from 0 to 11 for `step`. Gear links and solution moves reference zero-based ring indices. Each solution move records its ring and direction, with 1 clockwise and −1 counterclockwise. The random-win ratio is estimated from 1,024 seeded trials per level, each choosing uniformly among the live rings and both directions until the move limit or a win.
 
 Quality gates uploads both builds and the QA screenshots. After a successful main run, the Pages job deploys the public Web build if GitHub Pages uses GitHub Actions as its source. Autopilot is inactive unless Oz configures `CODEX_AUTOPILOT_TOKEN`.
+
+## Castle and treasure art
+
+- Castle backgrounds use `art/source/castle/<area>/background.png` for `throne_hall`, `royal_garden`, and `treasury`. Compose for portrait cover at 720×1280.
+- Match each area's six tasks to `art/source/castle/<area>/item_1.png` through `item_6.png`. Use transparent PNGs at any aspect ratio. In `data/castle.json`, `x` and `y` place the item's center in normalized portrait coordinates, and `scale` sets its longest side as a fraction of the portrait width.
+- Album art uses `art/source/treasure/treasure_01.png` through `treasure_12.png` in milestone order (levels 5 to 60).
+- Import castle and album PNGs as Lossy WebP at quality 0.8 with mipmaps off. The game draws its own fallback when a file is absent.
 
 See [ROADMAP.md](ROADMAP.md) for milestones and [docs/CREDITS.md](docs/CREDITS.md) for asset provenance. Oz must disclose AI-generated art on the release portals.
