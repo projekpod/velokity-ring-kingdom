@@ -4,7 +4,7 @@
 
 T01 on `codex/t01-foundation` adds the Godot project, bilingual title, seven game autoloads, Playgama Bridge 2.4.4, the versioned catalog, quality gates and the Autopilot workflow. The final source images from main are used unchanged. The title uses the idle sprite and cushion. Castle scenery is drawn in code until castle art is supplied.
 
-T01 stays unchecked until GitHub's Quality gates run finishes green. The level gate checks the empty foundation catalog. Ring gameplay and solver-backed level checks belong to T02 and T03.
+T01 passed [Quality gates #1](https://github.com/projekpod/velokity-ring-kingdom/actions/runs/46101542594) on foundation commit `4f0f35f`. The Web and screenshot jobs passed. Pages deployment runs on main. The level gate checks the empty foundation catalog. Ring gameplay and solver-backed level checks belong to T02 and T03.
 
 ## Local verification
 
@@ -30,6 +30,6 @@ Browser prerequisites and the server command are in README.
 
 ## Next steps
 
-1. Verify the pushed commit's Quality gates run and record its number, result and Web size.
-2. Implement T02 geometry and gap coverage with unit tests.
-3. Add rotation, linked gears, automatic cascades and move-based outcomes to finish T02.
+1. Implement T02 geometry and gap coverage with unit tests.
+2. Add snapped rotation, linked gears and automatic release cascades.
+3. Wire move limits and win/loss outcomes, then run the gates for T02.
