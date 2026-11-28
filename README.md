@@ -1,6 +1,6 @@
 # Velokity: Ring Kingdom
 
-A portrait fairy-tale logic puzzle for everyone. Rotate interlocked rings, reveal the royal treasure and rebuild the castle with Stars. Play opens a five-chapter kingdom map with 100 levels and saved progress. The map also opens the Castle, Treasure Album, and Shop. The bilingual title screen features King Velokity and links to Settings.
+A portrait fairy-tale logic puzzle for everyone. Rotate interlocked rings, reveal the royal treasure and rebuild the castle with Stars. Play opens a 15-chapter kingdom map with 300 levels and saved progress. The map also opens the Castle, Treasure Album, and Shop. The bilingual title screen features King Velokity and links to Settings.
 
 ## Development
 
@@ -26,11 +26,13 @@ Serve `build/` with `python3 -m http.server --bind 127.0.0.1 8765 --directory bu
 
 The Web QA preset accepts `qa_juice=panic`, `sad`, `tier1`, or `tier4` as well as `combo` and `calm` on level 1. Combine it with `qa_level` and play the corresponding sequence to hold the pose for a screenshot. The capture script prepares the streak and Calm Mode settings, plays all six scenarios, and verifies that tier 4 can be skipped.
 
-The browser QA script also builds the Throne Hall, checks the next area's unlock, wins level 5 for a treasure, and checks both Album pages. The five T06 captures are under `docs/qa/t06/`.
+The browser QA script builds the Throne Hall, checks the next area's unlock, and wins level 5 to complete an Album page. The original T06 captures are under `docs/qa/t06/`.
 
 Regenerate the deterministic schema-3 catalog with `python3 tools/generate_levels.py`. Centers and radii use board pixels. Each ring has one or two degree pairs in `gaps` with a start and sweep. `step` runs from 0 to 11. Gear links, `chain` prerequisites, `lock` keys, and solution moves reference zero-based rings. A solution uses 1 for clockwise and −1 for counterclockwise. An action on an iced ring cracks the ice before any rotation. `check_levels.py` verifies the layout templates, difficulty curve, gap clearance, and shortest paths. Godot replays every stored solution.
 
-Gear, double gaps, chains, ice and key locks debut at levels 8, 16, 31, 46 and 61. Save v5 starts the replacement campaign at level 1 and retains balances, Castle, Album, cosmetics, and settings. The browser captures all five tips and milestone boards under `docs/qa/t08a/`.
+Gear, double gaps, chains, ice and key locks debut at levels 8, 16, 31, 46 and 61. Save v6 keeps the T08a campaign, backfills treasures for recorded wins at levels 65–100, and opens level 101 for saves that already cleared level 100. Built Castle tasks retain their original cost. The 18 tasks cost 275 Stars for a fresh save.
+
+The original five mechanic tips and milestone captures are under `docs/qa/t08a/`. The seven T08b captures are under `docs/qa/t08b/`. Browser QA opens level 300 from the map, checks the Indonesian difficulty label and the final Album page, and exercises the ice, chain and lock animations.
 
 Quality gates uploads both builds and the QA screenshots. After a successful main run, the Pages job deploys the public Web build if GitHub Pages uses GitHub Actions as its source. Autopilot is inactive unless Oz configures `CODEX_AUTOPILOT_TOKEN`.
 
@@ -52,7 +54,7 @@ Web QA exercises the live Bridge event order with a fixture, resizes banners, ad
 
 - Castle backgrounds use `art/source/castle/<area>/background.png` for `throne_hall`, `royal_garden`, and `treasury`. Compose for portrait cover at 720×1280.
 - Match each area's six tasks to `art/source/castle/<area>/item_1.png` through `item_6.png`. Use transparent PNGs at any aspect ratio. In `data/castle.json`, `x` and `y` place the item's center in normalized portrait coordinates, and `scale` sets its longest side as a fraction of the portrait width.
-- Album art uses `art/source/treasure/treasure_01.png` through `treasure_12.png` in milestone order (levels 5 to 60).
-- Import castle and album PNGs as Lossy WebP at quality 0.8 with mipmaps off. The game draws its own fallback when a file is absent.
+- Album icons combine twelve code-drawn shapes with five materials in milestone order. An icon is awarded every five levels. Each of the seven pages pays 100 coins and one Royal Key when filled, including the final six-slot page.
+- Import Castle PNGs as Lossy WebP at quality 0.8 with mipmaps off. The game draws a fallback when a Castle file is absent.
 
 See [ROADMAP.md](ROADMAP.md) for milestones and [docs/CREDITS.md](docs/CREDITS.md) for asset provenance. Oz must disclose AI-generated art on the release portals.

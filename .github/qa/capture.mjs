@@ -36,7 +36,7 @@ async function captureLevelFlow(page, canvas) {
   await capture("settings");
   await click(518, 898); // Calm Mode on, then off
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.calm_mode);
-  assert.equal((await saved()).version, 5);
+  assert.equal((await saved()).version, 6);
   await click(518, 898);
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.calm_mode === false);
   await click(131, 90);
@@ -253,7 +253,7 @@ async function captureMeta() {
       const key = "qa-portal:velokity-ring-kingdom-save-qa";
       if (localStorage.getItem(key) === null) {
         const bestMoves = Object.fromEntries(Array.from({ length: 15 }, (_, index) => [index + 1, 2]));
-        localStorage.setItem(key, JSON.stringify({ version: 2, stars: 15, unlocked_level: 16, best_moves: bestMoves }));
+        localStorage.setItem(key, JSON.stringify({ version: 2, stars: 27, unlocked_level: 16, best_moves: bestMoves }));
       }
     });
 
@@ -274,9 +274,9 @@ async function captureMeta() {
       await waitForCastle("throne_hall", built);
       if (built === 3) {
         const state = await saved();
-        assert.equal(state.stars, 10);
-        assert.equal(state.stars_earned, 15);
-        assert.equal(state.stars_spent, 5);
+        assert.equal(state.stars, 21);
+        assert.equal(state.stars_earned, 27);
+        assert.equal(state.stars_spent, 6);
         await capture("throne-hall-3-of-6");
       }
     }
@@ -676,6 +676,34 @@ async function capturePlaytest() {
   }
 }
 
+async function storeCampaignPng(page, name, png, allowResize = true) {
+  if (allowResize && png.length > 300_000) {
+    const resized = await page.evaluate(async base64 => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      let blob;
+      for (const width of [576, 504, 432, 360]) {
+        const height = width * 16 / 9;
+        const target = new OffscreenCanvas(width, height);
+        target.getContext("2d", { alpha: false }).drawImage(bitmap, 0, 0, width, height);
+        blob = await target.convertToBlob({ type: "image/png" });
+        if (blob.size <= 300_000) break;
+      }
+      return Array.from(new Uint8Array(await blob.arrayBuffer()));
+    }, png.toString("base64"));
+    png = Buffer.from(resized);
+  }
+  assert(png.length > 5000 && png.length <= 300_000, `${name}.png has ${png.length} bytes`);
+  await writeFile(join(output, `${name}.png`), png);
+}
+
+async function clickMapLevel(page, level) {
+  const index = level - 1;
+  const offset = Number(await page.locator("html").getAttribute("data-velokity-qa-scroll"));
+  const x = 360 + 187 * Math.sin(index * 0.65);
+  const y = 278 + 180 + index * 122 + Math.floor(index / 20) * 160 - offset;
+  await page.mouse.click(x, y);
+}
+
 async function captureCampaign() {
   const page = await browser.newPage({ viewport: portrait, locale: "en-US", deviceScaleFactor: 1 });
   const canvas = page.locator("canvas");
@@ -684,26 +712,7 @@ async function captureCampaign() {
     [100], [1], [8, "gear"], [10], [16, "double_gap"], [25], [31, "chain"],
     [46, "ice"], [50], [61, "key_lock"], [75], [8, "seen"],
   ];
-  const capture = async name => {
-    let png = await canvas.screenshot();
-    if (png.length > 300_000) {
-      const resized = await page.evaluate(async base64 => {
-        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
-        let blob;
-        for (const width of [576, 504, 432, 360]) {
-          const height = width * 16 / 9;
-          const target = new OffscreenCanvas(width, height);
-          target.getContext("2d", { alpha: false }).drawImage(bitmap, 0, 0, width, height);
-          blob = await target.convertToBlob({ type: "image/png" });
-          if (blob.size <= 300_000) break;
-        }
-        return Array.from(new Uint8Array(await blob.arrayBuffer()));
-      }, png.toString("base64"));
-      png = Buffer.from(resized);
-    }
-    assert(png.length > 5000 && png.length <= 300_000, `${name}.png has ${png.length} bytes`);
-    await writeFile(join(output, `${name}.png`), png);
-  };
+  const capture = async name => storeCampaignPng(page, name, await canvas.screenshot());
   const waitTip = tip => page.waitForFunction(tip =>
     document.documentElement.dataset.velokityQaTip === tip, tip);
   try {
@@ -722,8 +731,7 @@ async function captureCampaign() {
         await page.mouse.click(360, 997);
         await waitForScreen(page, "map");
         assert.equal(await page.locator("html").getAttribute("data-velokity-qa-unlocked"), "100");
-        // The last node appears 124 pixels above the bottom of the map viewport.
-        await page.mouse.click(360 + 187 * Math.sin(99 * 0.65), 998);
+        await clickMapLevel(page, 100);
       } else {
         await page.evaluate(level => {
           const url = new URL(location.href);
@@ -749,6 +757,125 @@ async function captureCampaign() {
     console.log("Verified five mechanic tips and six campaign boards through level 100");
   } catch (error) {
     throw new Error(`T08a QA failed: ${errors.join("\n")}`, { cause: error });
+  } finally {
+    await page.close();
+  }
+}
+
+async function captureExpandedCampaign() {
+  const page = await browser.newPage({ viewport: portrait, locale: "id-ID", deviceScaleFactor: 1 });
+  const canvas = page.locator("canvas");
+  const errors = watchErrors(page);
+  const click = (x, y) => page.mouse.click(x, y);
+  const waitForAttribute = (key, value) => page.waitForFunction(([key, value]) =>
+    document.documentElement.dataset[key] === value, [key, value]);
+  const capture = async name => storeCampaignPng(page, `t08b-${name}`, await canvas.screenshot());
+  const routeTo = level => page.evaluate(level => {
+    const url = new URL(location.href);
+    url.searchParams.set("qa_level", level);
+    history.replaceState(null, "", url);
+  }, level);
+  const tapRing = async (board, ringId, angle) => {
+    const { center: [x, y], radius } = board.rings[ringId];
+    await click(60 + x + Math.cos(angle) * radius, 430 + y + Math.sin(angle) * radius);
+  };
+  const waitForEffects = (...kinds) => page.waitForFunction(kinds => {
+    const effects = document.documentElement.dataset.velokityQaMechanicEffects?.split(",");
+    return kinds.every(kind => effects?.includes(kind));
+  }, kinds);
+  try {
+    await page.route("**/playgama-bridge.js", route =>
+      route.fulfill({ contentType: "application/javascript", body: portalFixture }));
+    await page.addInitScript(() => {
+      const key = "qa-portal:velokity-ring-kingdom-save-qa";
+      if (localStorage.getItem(key) === null) {
+        localStorage.setItem(key, JSON.stringify({
+          version: 6, unlocked_level: 121, settings: { language: "id" },
+          treasures: Object.fromEntries(Array.from({ length: 60 }, (_, index) => [index + 1, true])),
+        }));
+      }
+    });
+    const url = new URL("web-qa/index.html", baseUrl);
+    await openGame(page, url, "title");
+    await click(360, 997);
+    await waitForScreen(page, "map");
+    await waitForAttribute("velokityQaUnlocked", "121");
+    await capture("map-chapter");
+    // Level 120 is a real map node, just above the header for Chapter 7.
+    await clickMapLevel(page, 120);
+    await waitForBoard(page, 120);
+    await waitForAttribute("velokityQaHard", "Sulit");
+    await capture("hard-level");
+
+    await routeTo(175);
+    await click(137, 85);
+    await waitForBoard(page, 175);
+    const iceBoard = catalog.levels[174];
+    const frozen = iceBoard.rings.findIndex(ring => ring.ice);
+    assert.ok(iceBoard.gear_links.some(link => link.includes(frozen)));
+    await capture("ice-gear");
+    await tapRing(iceBoard, frozen, Math.PI / 2);
+    await waitForBoard(page, 175, "playing", iceBoard.move_limit - 1);
+    await waitForEffects("ice");
+
+    await routeTo(115);
+    await click(137, 85);
+    await waitForBoard(page, 115);
+    const chainBoard = catalog.levels[114];
+    assert.equal(chainBoard.rings[2].lock, 0);
+    assert.deepEqual(chainBoard.rings[5].chain, [0]);
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send("Emulation.setDeviceMetricsOverride", { ...portrait, deviceScaleFactor: 2, mobile: false });
+    await page.waitForFunction(() => document.querySelector("canvas").width === 1440);
+    const clip = { x: 151, y: 588, width: 420, height: 236, scale: 1 };
+    const { data } = await devtools.send("Page.captureScreenshot", { format: "png", clip });
+    const zoom = Buffer.from(data, "base64");
+    assert.equal(zoom.readUInt32BE(16), clip.width * 2);
+    assert.equal(zoom.readUInt32BE(20), clip.height * 2);
+    await storeCampaignPng(page, "t08b-chain-lock-2x", zoom, false);
+    await devtools.send("Emulation.setDeviceMetricsOverride", { ...portrait, deviceScaleFactor: 1, mobile: false });
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector("canvas");
+      return canvas.width === 720 && canvas.height === 1280 && devicePixelRatio === 1;
+    });
+    for (let step = 1; step <= 3; step++) {
+      await tapRing(chainBoard, 0, Math.PI / 2);
+      await waitForBoard(page, 115, "playing", chainBoard.move_limit - step);
+    }
+    await waitForEffects("chain", "lock");
+
+    await routeTo(150);
+    await click(137, 85);
+    await waitForBoard(page, 150);
+    await capture("level-150");
+
+    await page.evaluate(() => {
+      const saved = window.velokityPortalFixture.saved();
+      window.velokityPortalFixture.seed(JSON.stringify({ ...saved, unlocked_level: 300 }));
+    });
+    await openGame(page, url, "title");
+    await click(360, 997);
+    await waitForScreen(page, "map");
+    await waitForAttribute("velokityQaUnlocked", "300");
+    await clickMapLevel(page, 300);
+    await waitForBoard(page, 300);
+    await capture("level-300");
+    await click(137, 85);
+    await waitForScreen(page, "map");
+    await click(523, 1190);
+    await waitForScreen(page, "album");
+    for (let number = 2; number <= 7; number++) {
+      await click(587, 1160);
+      await waitForAttribute("velokityQaAlbumPage", String(number));
+    }
+    await waitForAttribute("velokityQaTreasures", "6");
+    await capture("album-page-7");
+    assert.deepEqual(errors, [], "Expanded campaign logged errors or warnings");
+    console.log("Verified campaign through level 300, mechanic effects, Hard label and Album page seven");
+  } catch (error) {
+    const state = await page.locator("html").evaluate(html => ({ ...html.dataset }));
+    throw new Error(`T08b QA failed at ${state.velokityQaScreen} / level ${state.velokityQaLevel}`
+      + ` / ${state.velokityQaStatus} / moves ${state.velokityQaMoves}: ${errors.join("\n")}`, { cause: error });
   } finally {
     await page.close();
   }
@@ -845,6 +972,7 @@ try {
   await captureShop();
   await capturePlaytest();
   await captureCampaign();
+  await captureExpandedCampaign();
 } finally {
   await browser.close();
 }

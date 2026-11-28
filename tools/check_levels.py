@@ -15,9 +15,22 @@ BOARD_HEIGHT = 530
 EDGE_MARGIN = 24
 RING_STROKE_RADIUS = 17
 GAP_CLEARANCE = radians(3)
-LEVEL_COUNT = 100
+LEVEL_COUNT = 300
 INTRO = {"gear": 8, "double_gap": 16, "chain": 31, "ice": 46, "key_lock": 61}
-CHAPTER_RANGES = ((1, 4), (3, 6), (5, 8), (6, 10), (8, 12))
+CHAPTER_RANGES = (
+    (1, 4), (3, 6), (5, 8), (6, 10), (8, 12),
+    (8, 12), (9, 13), (9, 13), (10, 14), (10, 14),
+    (11, 15), (11, 15), (11, 16), (12, 16), (12, 16),
+)
+
+
+def is_hard(level):
+    # The chapter midpoint is a breather; the final board is a challenge.
+    return level >= 120 and level % 20 == 0
+
+
+def move_slack(level):
+    return 3 if level <= 40 else 1 if is_hard(level) else 2
 
 
 def require(condition, message):
@@ -116,7 +129,8 @@ def validate_level(level, number_in_catalog, layouts):
     low, high = CHAPTER_RANGES[chapter]
     require(all(type(value) is int for value in (limit, optimum, slack)) and low <= optimum <= high,
             "invalid chapter move budget")
-    require(slack == (3 if chapter == 0 else 2 if chapter < 3 else 1), "incorrect slack for chapter")
+    require(level.get("hard", False) is is_hard(number_in_catalog), "incorrect hard-level label")
+    require(slack == move_slack(number_in_catalog), "incorrect slack for level")
     require(limit == optimum + slack, "move limit must equal optimum + slack")
     try:
         path = puzzle.solve(optimum, budget=4000)
@@ -136,7 +150,7 @@ def validate_level(level, number_in_catalog, layouts):
 def validate_catalog(catalog):
     require(type(catalog["version"]) is int and catalog["version"] == 3, "expected schema version 3")
     levels = catalog["levels"]
-    require(isinstance(levels, list) and len(levels) == LEVEL_COUNT, "expected 100 levels")
+    require(isinstance(levels, list) and len(levels) == LEVEL_COUNT, f"expected {LEVEL_COUNT} levels")
     layouts = {}
     clearances = []
     for index, level in enumerate(levels, 1):
@@ -150,7 +164,7 @@ def validate_catalog(catalog):
             "the opening 23 levels need at least two boards with six or more rings")
     opening_widths = {width for level in levels[:23] for ring in level["rings"] for _, width in ring["gaps"]}
     require(len(opening_widths) >= 6, "the opening 23 levels need varied gap widths")
-    require(sum(len({ring["radius"] for ring in level["rings"]}) > 1 for level in levels) >= 30,
+    require(sum(len({ring["radius"] for ring in level["rings"]}) > 1 for level in levels) * 10 >= 3 * LEVEL_COUNT,
             "at least 30% of levels must use mixed radii")
     for start in range(LEVEL_COUNT - 9):
         require(len({level["pattern"] for level in levels[start:start + 10]}) >= 4,
@@ -160,7 +174,16 @@ def validate_catalog(catalog):
                 "consecutive levels have the same layout and ring count")
     for index in range(4, LEVEL_COUNT, 5):
         require(levels[index]["optimum"] < levels[index - 1]["optimum"], f"level {index + 1} must be a breather")
-    require(any(sum(mechanics(level).values()) >= 4 for level in levels[61:]), "missing combined mechanics")
+    require(any(sum(mechanics(level).values()) >= 4 for level in levels[61:100]), "missing combined mechanics")
+    for start in range(100, LEVEL_COUNT, 20):
+        chapter = levels[start:start + 20]
+        low, high = CHAPTER_RANGES[start // 20]
+        require({level["optimum"] for level in chapter} >= {low, high},
+                f"chapter {start // 20 + 1} must reach both ends of its move range")
+        require(chapter[-1]["optimum"] >= high - 1, "hard finale must be near the chapter maximum")
+        active = [mechanics(level) for level in chapter]
+        for first, second in (("ice", "gear"), ("chain", "key_lock"), ("double_gap", "ice")):
+            require(any(board[first] and board[second] for board in active), f"missing {first}+{second} in chapter")
     return min(clearances)
 
 

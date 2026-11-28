@@ -16,6 +16,7 @@ PUZZLE_WON_DETAIL,You freed all the rings.,Semua cincin berhasil dilepas.
 PUZZLE_LOST,Out of moves,Langkah habis
 PUZZLE_LOST_DETAIL,Some rings are still locked.,Masih ada cincin yang terkunci.
 LEVEL_NUMBER,Level %d,Level %d
+LEVEL_HARD,Hard,Sulit
 LEVEL_NEXT,Next,Lanjut
 LEVEL_RETRY,Retry,Coba lagi
 LEVELS_COMPLETE,You opened every lock!,Semua gembok berhasil dibuka!
@@ -26,7 +27,22 @@ FLOW_MAP,Map,Peta
 FLOW_SAVE_FAILED,Could not save. Try again.,Penyimpanan gagal. Coba lagi.
 MAP_TITLE,Kingdom Map,Peta Kerajaan
 MAP_BALANCE,Coins %d   ·   Stars %d,Koin %d   ·   Bintang %d
-MAP_CHAPTER,Chapter %d,Bab %d
+MAP_CHAPTER,Chapter %d · %s,Bab %d · %s
+MAP_CHAPTER_1,Crown Gate,Gerbang Mahkota
+MAP_CHAPTER_2,Royal Orchard,Kebun Istana
+MAP_CHAPTER_3,Banner Court,Pelataran Panji
+MAP_CHAPTER_4,Frost Keep,Benteng Es
+MAP_CHAPTER_5,Vault of Keys,Ruang Kunci
+MAP_CHAPTER_6,Sapphire Harbor,Pelabuhan Safir
+MAP_CHAPTER_7,Ember Foundry,Tempa Bara
+MAP_CHAPTER_8,Silverwood,Hutan Perak
+MAP_CHAPTER_9,Moonlit Court,Pelataran Rembulan
+MAP_CHAPTER_10,Pearl Conservatory,Taman Mutiara
+MAP_CHAPTER_11,Lion’s Bastion,Benteng Singa
+MAP_CHAPTER_12,Ruby Citadel,Kubu Rubi
+MAP_CHAPTER_13,Astral Spire,Menara Bintang
+MAP_CHAPTER_14,Sunstone Palace,Istana Batu Surya
+MAP_CHAPTER_15,Eternal Throne,Takhta Abadi
 MAP_BEST,Best: %d moves,Terbaik: %d langkah
 MAP_LOCKED,Locked,Terkunci
 SETTINGS_TITLE,Settings,Pengaturan
@@ -84,18 +100,23 @@ ALBUM_BONUS,Page bonus  ·  %d coins + %d %s,Bonus halaman  ·  %d koin + %d %s
 ALBUM_BONUS_CLAIMED,Bonus received  ·  %d coins + %d %s,Bonus diterima  ·  %d koin + %d %s
 RESULT_TREASURE,Found %s,Menemukan %s
 RESULT_ALBUM_BONUS,Album bonus +%d coins +%d %s,Bonus album +%d koin +%d %s
-TREASURE_01,Rose Quartz,Kuarsa Mawar
-TREASURE_02,Silver Key,Kunci Perak
-TREASURE_03,Jade Vase,Vas Giok
-TREASURE_04,Royal Medallions,Medali Kerajaan
-TREASURE_05,Lion Crest,Lambang Singa
-TREASURE_06,Sapphire Crown,Mahkota Safir
-TREASURE_07,Garden Posy,Rangkaian Bunga
-TREASURE_08,Amethyst,Amethyst
-TREASURE_09,Regent’s Coffer,Peti Wali Raja
-TREASURE_10,Moon Vase,Vas Bulan
-TREASURE_11,Emerald Key,Kunci Zamrud
-TREASURE_12,Velokity’s Crown,Mahkota Velokity
+TREASURE_GEM,%s Gem,Permata %s
+TREASURE_KEY,%s Key,Kunci %s
+TREASURE_VASE,%s Vase,Vas %s
+TREASURE_COINS,%s Coins,Koin %s
+TREASURE_CREST,%s Crest,Lambang %s
+TREASURE_CROWN,%s Crown,Mahkota %s
+TREASURE_FLOWERS,%s Posy,Buket %s
+TREASURE_CHEST,%s Coffer,Peti %s
+TREASURE_SCEPTER,%s Scepter,Tongkat %s
+TREASURE_GOBLET,%s Goblet,Piala %s
+TREASURE_SHIELD,%s Shield,Perisai %s
+TREASURE_ORB,%s Orb,Bola %s
+TREASURE_MATERIAL_0,Gold,Emas
+TREASURE_MATERIAL_1,Silver,Perak
+TREASURE_MATERIAL_2,Ruby,Rubi
+TREASURE_MATERIAL_3,Sapphire,Safir
+TREASURE_MATERIAL_4,Pearl,Mutiara
 RESULT_DOUBLE_COINS,x2 coins · Watch ad,x2 koin · tonton iklan
 RESULT_DOUBLE_DONE,Bonus received,Bonus diterima
 SHOP_TITLE,Shop,Toko

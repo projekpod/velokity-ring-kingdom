@@ -14,38 +14,49 @@ var _levels: Array[Button] = []
 var _pointer := NO_POINTER
 var _last_move := 0
 var _tap_candidate: Button
-var _path := PathBoard.new()
+var _path := Control.new()
+var _chapters: Array[ChapterBoard] = []
 
 
-class PathBoard extends Control:
+class ChapterBoard extends Control:
 	const WIDTH := 632.0
 	const FIRST_Y := 180.0
 	const SPACING := 122.0
 	const CHAPTER_GAP := 160.0
-	const CHAPTER_COLORS := [Color("#362545"), Color("#233940"), Color("#412a39"), Color("#243752"), Color("#413447")]
+	const CHAPTER_COLORS := [
+		Color("#362545"), Color("#233940"), Color("#482f37"), Color("#243752"), Color("#413447"),
+		Color("#173d50"), Color("#532d2e"), Color("#284037"), Color("#34315a"), Color("#3e4150"),
+		Color("#513722"), Color("#522641"), Color("#2d325b"), Color("#593c2a"), Color("#38244e"),
+	]
 
 	var points := PackedVector2Array()
-	var chapters := 0
+	var tint: Color
 
 	static func point(index: int) -> Vector2:
 		var chapter := floori(index / 20.0)
 		return Vector2(316.0 + 187.0 * sin(index * 0.65), FIRST_Y + index * SPACING + chapter * CHAPTER_GAP)
 
 
+	static func top(index: int) -> float:
+		return 0.0 if index == 0 else point(index).y - 222.0
+
+
+	static func boundary_point(index: int) -> Vector2:
+		var last := point(index - 1)
+		var next := point(index)
+		return last.lerp(next, inverse_lerp(last.y, next.y, top(index)))
+
+
 	func _draw() -> void:
-		for chapter in chapters:
-			var top := 0.0 if chapter == 0 else point(chapter * 20).y - 230.0
-			var bottom := point((chapter + 1) * 20).y - 230.0 if chapter + 1 < chapters else size.y
-			draw_rect(Rect2(0, top, WIDTH, bottom - top), CHAPTER_COLORS[chapter % CHAPTER_COLORS.size()])
-			for y in range(int(top) + 56, int(bottom), 144):
-				for x in [45.0, 586.0]:
-					draw_circle(Vector2(x, y), 4.0, Color("#9f7a8f"), true, -1, true)
-					draw_line(Vector2(x, y - 17), Vector2(x, y + 17), Color("#7e607d"), 1.0, true)
+		draw_rect(Rect2(Vector2.ZERO, size), tint)
+		for y in range(56, int(size.y), 144):
+			for x in [45.0, 586.0]:
+				draw_circle(Vector2(x, y), 4.0, Color("#9f7a8f"), true, -1, true)
+				draw_line(Vector2(x, y - 17), Vector2(x, y + 17), Color("#7e607d"), 1.0, true)
 		if points.size() > 1:
 			draw_polyline(points, Color("#211832"), 25.0, true)
 			draw_polyline(points, Color("#a47e73"), 11.0, true)
 			draw_polyline(points, Color("#d3a87e"), 2.0, true)
-
 
 func _ready() -> void:
 	super()
@@ -70,32 +81,21 @@ func _ready() -> void:
 	if levels.is_empty():
 		label(tr("LEVEL_UNAVAILABLE"), Rect2(44, 435, 632, 60))
 		return
-	_path.chapters = ceili(float(levels.size()) / CHAPTER_SIZE)
 	var latest := mini(Economy.unlocked_level(), levels.size())
-	_path.size = Vector2(632, PathBoard.point(levels.size() - 1).y + 124.0)
-	for index in levels.size():
-		var center := PathBoard.point(index)
-		_path.points.append(center)
-		if index % CHAPTER_SIZE == 0:
-			_add_chapter(floori(float(index) / CHAPTER_SIZE), center.y - (135.0 if index == 0 else 191.0))
-		var level := index + 1
-		var node := button(str(level), Rect2(center - Vector2(56, 56), Vector2(112, 112)), _open_level.bind(level))
-		node.reparent(_path, false)
-		node.focus_entered.connect(_reveal_level.bind(node))
-		_levels.append(node)
-		node.disabled = level > latest
-		style_button(node, level == latest)
-		var best := Economy.best_moves(level)
-		if best >= 0:
-			node.text = "%d  ✓" % level
-			node.tooltip_text = tr("MAP_BEST") % best
-		elif node.disabled:
-			node.tooltip_text = tr("MAP_LOCKED")
-		node.accessibility_name = "%s %s" % [tr("LEVEL_NUMBER") % level, node.tooltip_text]
-
+	_path.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_path.size = Vector2(632, ChapterBoard.point(levels.size() - 1).y + 124.0)
+	for first in range(0, levels.size(), CHAPTER_SIZE):
+		var end := mini(first + CHAPTER_SIZE, levels.size())
+		var chapter := _add_chapter(first, end, levels.size())
+		for index in range(first, end):
+			var center := ChapterBoard.point(index) - chapter.position
+			chapter.points.append(center)
+			_add_level_node(chapter, center, levels[index], latest)
+		if end < levels.size():
+			chapter.points.append(ChapterBoard.boundary_point(end) - chapter.position)
 	await get_tree().process_frame
 	_scroll.limit = maxf(0.0, _path.size.y - MAP_VIEW.size.y)
-	_scroll.jump(PathBoard.point(latest - 1).y - MAP_VIEW.size.y * 0.5)
+	_scroll.jump(ChapterBoard.point(latest - 1).y - MAP_VIEW.size.y * 0.5)
 	_apply_scroll()
 	qa_screen("map")
 	if qa_enabled():
@@ -165,7 +165,7 @@ func _move_pointer(point: Vector2) -> void:
 func _level_at(point: Vector2) -> Button:
 	var on_path := point - _path.position
 	for level in _levels:
-		if not level.disabled and level.get_rect().has_point(on_path):
+		if level.is_visible_in_tree() and not level.disabled and Rect2(level.get_parent().position + level.position, level.size).has_point(on_path):
 			return level
 	return null
 
@@ -177,15 +177,21 @@ func _process(delta: float) -> void:
 
 
 func _reveal_level(level: Button) -> void:
-	if level.position.y < _scroll.offset:
-		_scroll.jump(level.position.y)
-	elif (level.position.y + level.size.y) > _scroll.offset + _map_view.size.y:
-		_scroll.jump((level.position.y + level.size.y) - _map_view.size.y)
+	var top: float = level.get_parent().position.y + level.position.y
+	if top < _scroll.offset:
+		_scroll.jump(top)
+	elif top + level.size.y > _scroll.offset + _map_view.size.y:
+		_scroll.jump(top + level.size.y - _map_view.size.y)
 	_apply_scroll()
 
 
 func _apply_scroll() -> void:
 	_path.position.y = -_scroll.offset
+	# Keep the chapters next to the viewport available for keyboard focus.
+	var buffer := MAP_VIEW.size.y
+	for chapter in _chapters:
+		chapter.visible = chapter.position.y + chapter.size.y >= _scroll.offset - buffer \
+				and chapter.position.y <= _scroll.offset + MAP_VIEW.size.y + buffer
 	if qa_enabled():
 		var html: JavaScriptObject = JavaScriptBridge.get_interface("document").documentElement
 		html.setAttribute("data-velokity-qa-scroll", str(roundi(_scroll.offset)))
@@ -206,10 +212,53 @@ func _add_task_notification(castle: Button) -> void:
 	castle.accessibility_description = tr("CASTLE_TASK_READY")
 
 
-func _add_chapter(index: int, y: float) -> void:
-	var header := label(tr("MAP_CHAPTER") % (index + 1), Rect2(40, y, 552, 64), 28, GOLD)
-	header.reparent(_path, false)
+func _add_chapter(first: int, end: int, total: int) -> ChapterBoard:
+	var chapter := ChapterBoard.new()
+	var index := _chapters.size()
+	var top := ChapterBoard.top(first)
+	var bottom := ChapterBoard.top(end) if end < total else _path.size.y
+	chapter.position.y = top
+	chapter.size = Vector2(ChapterBoard.WIDTH, bottom - top)
+	chapter.tint = ChapterBoard.CHAPTER_COLORS[index]
+	chapter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_path.add_child(chapter)
+	_chapters.append(chapter)
+	if first > 0:
+		chapter.points.append(ChapterBoard.boundary_point(first) - chapter.position)
+	var name_key := "MAP_CHAPTER_%d" % (index + 1)
+	var title := tr("MAP_CHAPTER") % [index + 1, tr(name_key)]
+	var header := label(title, Rect2(40, 39, 552, 66), 29, GOLD)
+	var background := StyleBoxFlat.new()
+	background.bg_color = chapter.tint.darkened(0.35)
+	background.border_color = chapter.tint.lightened(0.36)
+	background.set_border_width_all(2)
+	background.set_corner_radius_all(13)
+	header.add_theme_stylebox_override("normal", background)
+	header.reparent(chapter, false)
+	return chapter
 
+
+func _add_level_node(chapter: ChapterBoard, center: Vector2, spec: Dictionary, latest: int) -> void:
+	var level := int(spec.id)
+	var node := button(str(level), Rect2(center - Vector2(56, 56), Vector2(112, 112)), _open_level.bind(level))
+	node.reparent(chapter, false)
+	node.focus_entered.connect(_reveal_level.bind(node))
+	_levels.append(node)
+	node.disabled = level > latest
+	style_button(node, level == latest)
+	var best := Economy.best_moves(level)
+	if best >= 0:
+		node.text = "%d  ✓" % level
+		node.tooltip_text = tr("MAP_BEST") % best
+	elif node.disabled:
+		node.tooltip_text = tr("MAP_LOCKED")
+	node.accessibility_name = tr("LEVEL_NUMBER") % level
+	if spec.get("hard", false):
+		var difficulty := tr("LEVEL_HARD")
+		var badge := label(difficulty, Rect2(0, 77, 112, 30), 20, Color("#ffd29d"))
+		badge.reparent(node, false)
+		node.accessibility_name += " · " + difficulty
+	node.accessibility_description = node.tooltip_text
 
 func _open_settings() -> void:
 	get_tree().set_meta(&"settings_return", "res://scenes/kingdom_map.tscn")

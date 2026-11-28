@@ -8,6 +8,7 @@ const SURFACE := preload("res://ui/ring_surface.gdshader")
 var _surface := ShaderMaterial.new()
 var _rings := PackedVector4Array()
 var _enamel := PackedColorArray()
+var _frozen := PackedFloat32Array()
 var _gaps := PackedVector4Array()
 var _crossings := PackedVector4Array()
 
@@ -19,6 +20,7 @@ func _ready() -> void:
 	material = _surface
 	_rings.resize(MAX_RINGS)
 	_enamel.resize(MAX_RINGS)
+	_frozen.resize(MAX_RINGS)
 	_gaps.resize(MAX_RINGS * 2)
 	_crossings.resize(28)
 
@@ -34,6 +36,7 @@ func paint(puzzle: Puzzle, shown: Array[float], ring_color: Callable) -> void:
 		var gap_count := mini(2, ring.gaps.size())
 		_rings[first] = Vector4(ring.center.x, ring.center.y, ring.radius, gap_count)
 		_enamel[first] = ring_color.call(id)
+		_frozen[first] = float(ring.frozen)
 		for slot in gap_count:
 			var gap: Vector2 = ring.gaps[slot]
 			var angle := gap.x + gap.y * 0.5 + shown[id] * Puzzle.STEP_ANGLE
@@ -50,5 +53,6 @@ func paint(puzzle: Puzzle, shown: Array[float], ring_color: Callable) -> void:
 	_surface.set_shader_parameter("ring_count", total)
 	_surface.set_shader_parameter("rings", _rings)
 	_surface.set_shader_parameter("enamel", _enamel)
+	_surface.set_shader_parameter("frozen", _frozen)
 	_surface.set_shader_parameter("gaps", _gaps)
 	_surface.set_shader_parameter("crossings", _crossings)

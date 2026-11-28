@@ -13,7 +13,7 @@ static func settle(puzzle: Puzzle) -> void:
 
 static func run(check: Callable) -> void:
 	var levels := Catalog.load_levels()
-	check.call(levels.size() == 100, "The campaign contains 100 levels")
+	check.call(levels.size() == 300, "The campaign contains 300 levels")
 	for level: Dictionary in levels:
 		var puzzle := Catalog.create_puzzle(level)
 		var legal := puzzle.status == Puzzle.Status.PLAYING
@@ -84,15 +84,15 @@ static func _test_migration(check: Callable) -> void:
 		"coins": 940, "stars": 7, "stars_earned": 8, "stars_spent": 1, "castle": {"throne_hall": 1},
 		"treasures": {"1": true}, "cosmetics_owned": {"lilac": true}, "cosmetics_equipped": {"fur": "lilac"},
 	})
-	check.call(restored.version == 5 and restored.unlocked_level == 1 and restored.best_moves.is_empty()
+	check.call(restored.version == 6 and restored.unlocked_level == 1 and restored.best_moves.is_empty()
 			and restored.streak == 0, "V4 migration resets the old campaign once")
 	check.call(restored.coins == 940 and restored.stars == 7 and restored.stars_earned == 8
 			and restored.castle == {"throne_hall": 1} and restored.treasures == {"1": true}
 			and restored.cosmetics_equipped == {"fur": "lilac"} and restored.cosmetics_owned == {"lilac": true},
 			"V4 migration preserves the wallet, Castle, Album and cosmetics")
-	restored.unlocked_level = 100
-	restored.best_moves["100"] = 10
+	restored.unlocked_level = 300
+	restored.best_moves["300"] = 10
 	restored.mechanic_tips["ice"] = true
 	var reload := SaveSchema.migrate(restored)
-	check.call(reload.unlocked_level == 100 and reload.best_moves["100"] == 10 and reload.mechanic_tips.ice,
-			"V5 reload preserves the new campaign and seen mechanic tips")
+	check.call(reload.unlocked_level == 300 and reload.best_moves["300"] == 10 and reload.mechanic_tips.ice,
+			"V6 reload preserves the new campaign and seen mechanic tips")

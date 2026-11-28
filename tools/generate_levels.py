@@ -1,4 +1,4 @@
-"""Build the deterministic 100-level T08a catalog."""
+"""Build the deterministic 300-level catalog."""
 
 import json
 from dataclasses import replace
@@ -6,7 +6,8 @@ from itertools import combinations
 from math import cos, degrees, dist, radians, sin, tau
 from random import Random
 
-from check_levels import CATALOG, GAP_CLEARANCE, INTRO, inside_board, layout_signature, validate_catalog
+from check_levels import (CATALOG, CHAPTER_RANGES, GAP_CLEARANCE, INTRO, inside_board,
+                          is_hard, layout_signature, move_slack, validate_catalog)
 from level_patterns import COUNTS, PATTERNS, centers
 from ring_solver import Puzzle, Ring, SearchBudgetExceeded, crossing_angles, rings_from_level
 
@@ -75,7 +76,7 @@ def selected_mechanics(level):
 
 
 def make_level(index, pattern, rings, gears, path):
-    slack = 3 if index <= 20 else 2 if index <= 60 else 1
+    slack = move_slack(index)
     limit = len(path) + slack
     specs = []
     for ring in rings:
@@ -85,8 +86,11 @@ def make_level(index, pattern, rings, gears, path):
             if value != default:
                 spec[name] = value
         specs.append(spec)
-    return {"id": index, "pattern": pattern, "rings": specs, "gear_links": gears,
-            "move_limit": limit, "optimum": len(path), "slack": slack, "solution": path}
+    level = {"id": index, "pattern": pattern, "rings": specs, "gear_links": gears,
+             "move_limit": limit, "optimum": len(path), "slack": slack, "solution": path}
+    if is_hard(index):
+        level["hard"] = True
+    return level
 
 
 def first_level(rng):
@@ -111,10 +115,10 @@ def first_level(rng):
     raise RuntimeError("Could not create the opening tutorial")
 
 
-def generate_level(rng, index, target, layouts):
+def generate_level(rng, index, target, layouts, pattern=None, mechanics=None, previous=None):
     if index == 1:
         return first_level(rng)
-    pattern = PATTERNS[(index - 1) % len(PATTERNS)]
+    pattern = pattern or PATTERNS[(index - 1) % len(PATTERNS)]
     if index == 100:
         pattern = "two_rows"
     ceiling = min(8, 4 + index // 14 + int(19 <= index < 28))
@@ -123,10 +127,15 @@ def generate_level(rng, index, target, layouts):
         allowed = [6]
     if not allowed:
         allowed = [COUNTS[pattern][0]]
-    mechanics = selected_mechanics(index)
+    if mechanics is None:
+        mechanics = selected_mechanics(index)
+    if previous and previous["pattern"] == pattern:
+        allowed = [count for count in allowed if count != len(previous["rings"])]
 
-    for attempt in range(1600):
+    for attempt in range(1600 if index <= 100 else 3600):
         count = rng.choice(allowed)
+        if index > 100 and target >= 12 and attempt % 5 < 3:
+            count = max(allowed)
         if index in (75, 100) and 8 in allowed and attempt < 600:
             count = 8
         circles = geometry(rng, pattern, count, mixed=index % 4 != 0)
@@ -154,6 +163,8 @@ def generate_level(rng, index, target, layouts):
             locked = order[-2] if count >= 3 and "chain" in mechanics else later
             rings[locked] = replace(rings[locked], lock=order[0])
         edges = [(i, j) for i, row in enumerate(crossing) for j in row if i < j]
+        if index > 100 and "ice" in mechanics and "gear" in mechanics:
+            edges = [edge for edge in edges if order[0] in edge]
         gears = [rng.choice(edges)] if "gear" in mechanics else []
         puzzle = Puzzle(rings, gears, crossing)
         steps = [[step for step, blocked in enumerate(row) if blocked or ring.ice or ring.chain or ring.lock >= 0]
@@ -182,6 +193,39 @@ def main():
         levels.append(level)
         layouts.add(layout_signature(rings_from_level(level)))
         print(f"Level {index:03}: optimum {target}, {len(level['rings'])} rings, {level['pattern']}", flush=True)
+    # Separate streams preserve the first 100 boards and keep later choices independent
+    # of the number of geometry candidates A* rejects.
+    schedule = Random(SEED + 1)
+    mechanics_pool = ("gear", "double_gap", "chain", "ice", "key_lock")
+    pairs = (("ice", "gear"), ("chain", "key_lock"), ("double_gap", "ice"))
+    offsets = (1, 2, 2, 3, 0, 2, 3, 3, 4, 1, 2, 3, 3, 4, 1, 3, 3, 4)
+    for chapter in range(5, len(CHAPTER_RANGES)):
+        low, high = CHAPTER_RANGES[chapter]
+        pair_slots = dict(zip(schedule.sample(range(20), len(pairs)), pairs))
+        targets = tuple(min(high, low + offset) for offset in offsets) + (high, high - 1)
+        for slot, target in enumerate(targets):
+            index = chapter * 20 + slot + 1
+            mechanics = set(schedule.sample(mechanics_pool, 2 if slot in (4, 9, 14) else schedule.randint(2, 4)))
+            mechanics.update(pair_slots.get(slot, ()))
+            previous = levels[-1]
+            recent = {level["pattern"] for level in levels[-9:]}
+            patterns = list(PATTERNS)
+            schedule.shuffle(patterns)
+            for pattern in patterns:
+                if len(recent | {pattern}) < 4:
+                    continue
+                if target >= 13 and max(COUNTS[pattern]) < 5:
+                    continue
+                try:
+                    level = generate_level(Random(SEED + index), index, target, layouts, pattern, mechanics, previous)
+                except RuntimeError:
+                    continue
+                break
+            else:
+                raise RuntimeError(f"No level {index} with optimum {target} and mechanics {sorted(mechanics)}")
+            levels.append(level)
+            layouts.add(layout_signature(rings_from_level(level)))
+            print(f"Level {index:03}: optimum {target}, {len(level['rings'])} rings, {level['pattern']}", flush=True)
     encoded = ",\n".join("    " + json.dumps(level, ensure_ascii=False) for level in levels)
     catalog = '{\n  "version": 3,\n  "levels": [\n' + encoded + "\n  ]\n}\n"
     validate_catalog(json.loads(catalog))

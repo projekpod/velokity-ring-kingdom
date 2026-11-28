@@ -26,7 +26,7 @@ func _run() -> void:
 	var analytics := root.get_node("Analytics")
 	var ads := root.get_node("Ads")
 
-	check(SaveSchema.defaults().version == 5, "Save schema version")
+	check(SaveSchema.defaults().version == 6, "Save schema version")
 	check(SaveSchema.BRIDGE_KEY == "velokity-ring-kingdom-save", "Storage is isolated from the sister game")
 	var migrated := SaveSchema.migrate({
 		"coins": 31.0, "stars": -1, "settings": {"language": "id", "music_volume": 101, "calm_mode": true},
@@ -34,7 +34,7 @@ func _run() -> void:
 	check(migrated.coins == 31 and migrated.stars == 0, "Migration sanitizes balances")
 	check(migrated.settings.language == "id" and migrated.settings.calm_mode, "Migration retains valid preferences")
 	check(migrated.settings.music_volume == 100, "Migration rejects volume overflow")
-	check(SaveSchema.migrate({"version": 6}).is_empty(), "Migration rejects future schema")
+	check(SaveSchema.migrate({"version": 7}).is_empty(), "Migration rejects future schema")
 
 	var original_path: String = save.storage_path
 	var original_data: Dictionary = save.data

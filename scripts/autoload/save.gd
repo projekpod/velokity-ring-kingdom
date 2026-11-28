@@ -7,10 +7,14 @@ signal _queue_drained
 
 const Collection := preload("res://scripts/meta/collection.gd")
 const Wardrobe := preload("res://scripts/shop/wardrobe.gd")
-const VERSION := 5
+const VERSION := 6
 const FREE_COINS_LIMIT := 5
-const LEVEL_COUNT := 100
+const LEVEL_COUNT := 300
+const CAMPAIGN_START_VERSION := 5
+const FIRST_CAMPAIGN_SIZE := 100
+const LEGACY_CASTLE_COSTS := [1, 2, 2, 3, 3, 4, 2, 3, 3, 3, 4, 4, 3, 3, 4, 4, 4, 5]
 const LEGACY_LEVEL_COUNT := 60
+const LEGACY_TREASURE_COUNT := 12
 const BOOSTERS := [&"rewind", &"key", &"hammer"]
 const VOLUME_SETTINGS := ["music_volume", "effects_volume"]
 const PATH := "user://save.json"
@@ -139,6 +143,7 @@ static func defaults() -> Dictionary:
 		"stars_earned": 0,
 		"stars_spent": 0,
 		"castle": {},
+		"castle_legacy_tasks": 0,
 		"treasures": {},
 		"cosmetics_owned": {},
 		"cosmetics_equipped": {},
@@ -177,12 +182,15 @@ static func migrate(raw: Dictionary) -> Dictionary:
 				result.settings[key] = value
 		if result.settings.language not in ["", "en", "id"]:
 			result.settings.language = ""
+	var level_count := LEVEL_COUNT
+	if version < VERSION:
+		level_count = FIRST_CAMPAIGN_SIZE if version >= CAMPAIGN_START_VERSION else LEGACY_LEVEL_COUNT
 	if version >= 2:
 		for key in ["unlocked_level", "streak"]:
 			var value: Variant = raw.get(key)
 			if _is_version(value):
 				result[key] = clampi(int(minf(value, 2147483647)), 1 if key == "unlocked_level" else 0,
-						(LEVEL_COUNT if version == VERSION else LEGACY_LEVEL_COUNT) if key == "unlocked_level" else 2147483647)
+						level_count if key == "unlocked_level" else 2147483647)
 		var stock: Variant = raw.get("boosters")
 		if stock is Dictionary:
 			for booster in BOOSTERS:
@@ -193,7 +201,7 @@ static func migrate(raw: Dictionary) -> Dictionary:
 			var stored: Variant = raw.get(key)
 			if not stored is Dictionary:
 				continue
-			for level: int in range(1, (LEVEL_COUNT if version == VERSION else LEGACY_LEVEL_COUNT) + 1):
+			for level in range(1, level_count + 1):
 				var id := str(level)
 				var value: Variant = stored.get(id)
 				match key:
@@ -214,12 +222,13 @@ static func migrate(raw: Dictionary) -> Dictionary:
 							result[key][id] = true
 	if version >= 3:
 		if raw.get("treasures") is Dictionary:
-			for treasure in range(1, Collection.TREASURE_COUNT + 1):
+			var treasure_count := LEGACY_TREASURE_COUNT if version < VERSION else Collection.TREASURE_COUNT
+			for treasure in range(1, treasure_count + 1):
 				var id := str(treasure)
 				var collected: Variant = raw.treasures.get(id)
 				if collected is bool and collected:
 					result.treasures[id] = true
-		_restore_castle(raw, result)
+		_restore_castle(raw, result, version < VERSION)
 	else:
 		result.stars_earned = result.stars
 		if version == 2:
@@ -228,11 +237,21 @@ static func migrate(raw: Dictionary) -> Dictionary:
 				if treasure > 0:
 					result.treasures[str(treasure)] = true
 			for page in Collection.PAGE_COUNT:
-				if Collection.collected_on_page(result.treasures, page) == Collection.PAGE_SIZE:
+				if Collection.page_complete(result.treasures, page):
 					Collection.grant_page_bonus(result)
 	if version >= 4:
 		_restore_shop(raw, result)
-	if version < VERSION:
+	if version == CAMPAIGN_START_VERSION:
+		if result.best_moves.has(str(FIRST_CAMPAIGN_SIZE)):
+			result.unlocked_level = FIRST_CAMPAIGN_SIZE + 1
+		# The old Album stopped at level 60 even though these levels were playable.
+		for level in range(65, FIRST_CAMPAIGN_SIZE + 1, Collection.TREASURE_INTERVAL):
+			var treasure := Collection.treasure_for_level(level)
+			if result.best_moves.has(str(level)) and not result.treasures.has(str(treasure)):
+				result.treasures[str(treasure)] = true
+				if Collection.page_complete(result.treasures, Collection.page_for_treasure(treasure)):
+					Collection.grant_page_bonus(result)
+	if version < CAMPAIGN_START_VERSION:
 		result.unlocked_level = 1
 		result.streak = 0
 		for key in ["best_moves", "bonus_boosters", "booster_ad_levels", "retry_levels"]:
@@ -281,9 +300,12 @@ static func is_local_date(day: String) -> bool:
 	return date >= 1 and date <= lengths[month - 1]
 
 
-static func _restore_castle(raw: Dictionary, result: Dictionary) -> void:
+static func _restore_castle(raw: Dictionary, result: Dictionary, legacy: bool) -> void:
 	var earned: Variant = raw.get("stars_earned")
 	result.stars_earned = int(earned) if _is_version(earned) and earned <= Collection.BALANCE_LIMIT else result.stars
+	var legacy_count: Variant = LEGACY_CASTLE_COSTS.size() if legacy else raw.get("castle_legacy_tasks")
+	var grandfathered := int(minf(legacy_count, LEGACY_CASTLE_COSTS.size())) if _is_version(legacy_count) else 0
+	var task_index := 0
 	var saved_castle: Variant = raw.get("castle")
 	if saved_castle is Dictionary:
 		for area: Dictionary in Collection.areas():
@@ -292,15 +314,17 @@ static func _restore_castle(raw: Dictionary, result: Dictionary) -> void:
 				break
 			var built := 0
 			for index in int(minf(count, area.tasks.size())):
-				var cost: int = int(area.tasks[index].cost)
+				var cost: int = LEGACY_CASTLE_COSTS[task_index] if task_index < grandfathered else int(area.tasks[index].cost)
 				if cost > result.stars_earned - result.stars_spent:
 					break
 				built += 1
+				task_index += 1
 				result.stars_spent += cost
 			if built > 0:
 				result.castle[area.id] = built
 			if built < area.tasks.size():
 				break
+	result.castle_legacy_tasks = mini(task_index, grandfathered)
 	result.stars = result.stars_earned - result.stars_spent
 
 

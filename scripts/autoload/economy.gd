@@ -308,7 +308,7 @@ func record_win(level: int, used: int, left: int, clean: bool, win_bonus: WinBon
 		next.treasures[str(treasure)] = true
 		rewards["treasure"] = treasure
 		var page := Collection.page_for_treasure(treasure)
-		if Collection.collected_on_page(next.treasures, page) == Collection.PAGE_SIZE:
+		if Collection.page_complete(next.treasures, page):
 			Collection.grant_page_bonus(next)
 			rewards["album_page"] = page + 1
 	if not await _commit(next):

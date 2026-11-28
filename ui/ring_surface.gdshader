@@ -7,6 +7,7 @@ uniform int ring_count = 0;
 uniform vec2 board_size;
 uniform vec4 rings[MAX_RINGS];
 uniform vec4 enamel[MAX_RINGS] : source_color;
+uniform float frozen[MAX_RINGS];
 uniform vec4 gaps[16];
 uniform vec4 crossings[28];
 
@@ -57,7 +58,16 @@ void fragment() {
 			float edge = length(offset) - TUBE;
 			float alpha = (1.0 - smoothstep(-0.65, 0.85, edge)) * enamel[index].a;
 			if (alpha > 0.0) {
-				layers[index] = vec4(paint(enamel[index].rgb, offset), alpha);
+				vec3 metal = paint(enamel[index].rgb, offset);
+				if (frozen[index] > 0.5) {
+					// Frost is shaded on the same woven surface, including rounded gap tips.
+					float rim = smoothstep(6.0, TUBE, length(offset));
+					float facets = 0.5 + 0.5 * sin(dot(local, vec2(0.21, -0.34)));
+					float sheen = pow(max(0.0, 1.0 - abs(dot(offset, vec2(0.5, 0.75)) + 5.0) / 8.0), 3.0);
+					vec3 frost = mix(vec3(0.47, 0.72, 0.88), vec3(0.94, 0.99, 1.0), rim * 0.5 + sheen * 0.45);
+					metal = mix(metal, frost, 0.55 + 0.20 * facets) + vec3(0.11, 0.14, 0.16) * sheen;
+				}
+				layers[index] = vec4(metal, alpha);
 				hits++;
 				single = layers[index];
 			}

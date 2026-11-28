@@ -46,12 +46,12 @@ static func _test_migration(check: Callable) -> void:
 		"settings": {"language": "id", "calm_mode": true},
 	}
 	var data := Schema.migrate(raw)
-	check.call(data.version == 5 and data.coins == 122 and data.stars == 6 and data.stars_earned == 7
+	check.call(data.version == 6 and data.coins == 122 and data.stars == 6 and data.stars_earned == 7
 			and data.stars_spent == 1 and data.castle == raw.castle and data.treasures == raw.treasures,
-			"V3 to V5 preserves castle and album without paying an old prize again")
+			"V3 to V6 preserves castle and album without paying an old prize again")
 	check.call(data.best_moves.is_empty() and data.boosters == raw.boosters
 			and data.settings.language == "id" and data.settings.calm_mode,
-			"V5 clears old wins and preserves boosters and preferences")
+			"V6 clears old wins and preserves boosters and preferences")
 	check.call(data.cosmetics_owned.is_empty() and data.cosmetics_equipped.is_empty()
 			and data.free_coins_date.is_empty() and data.free_coins_claimed == 0 and not data.no_ads,
 			"Legacy saves start in the default outfit with the full ad quota and no entitlement")

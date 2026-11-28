@@ -78,6 +78,7 @@ var _tip_description: Label
 var _tip_ok: Button
 var _tip_mark := Node2D.new()
 var _mechanic_tip := ""
+var _mechanic_effects: Array[MechanicEffect] = []
 var _king := KingActor.new()
 var _juice := BoardJuice.new()
 var _calm_label: Label
@@ -94,6 +95,7 @@ var _qa_juice := &""
 var _preview_left := -1.0
 var _background := GradientTexture2D.new()
 var _moves: Label
+var _hard_label: Label
 var _result: Label
 var _detail: Label
 var _hint: Label
@@ -109,6 +111,19 @@ var _dragging: bool
 var _shown: Array[float] = []
 var _speed: Array[float] = []
 var _live: Array[float] = []
+
+
+class MechanicEffect:
+	var kind: String
+	var ring: int
+	var other: int
+	var progress := 0.0
+
+	func _init(effect: String, ring_id: int, other_id: int) -> void:
+		kind = effect
+		ring = ring_id
+		other = other_id
+
 
 
 func _ready() -> void:
@@ -132,6 +147,8 @@ func _ready() -> void:
 	_restart_button = _add_button("PUZZLE_RESTART", Rect2(482, 31, 202, 108), _restart)
 	_add_label(tr("PUZZLE_TITLE"), Rect2(38, 148, 644, 76), 44, CREAM)
 	_level_label = _add_label("", Rect2(49, 278, 177, 58), 25, GOLD)
+	_hard_label = _add_label(tr("LEVEL_HARD"), Rect2(49, 232, 177, 42), 26, Color("#ffd29d"))
+	_hard_label.hide()
 	_moves = _add_label("", Rect2(438, 278, 233, 58), 25, CREAM)
 	_coin_label = _add_label("", Rect2(438, 344, 233, 42), 23, GOLD)
 	_streak_label = _add_label("", Rect2(49, 337, 177, 48), 23, GOLD)
@@ -342,6 +359,9 @@ func _start_level() -> void:
 	_result_saved = false
 	_attempt.result_exit_claimed = false
 	_level_label.text = tr("LEVEL_NUMBER") % (_level_index + 1)
+	_hard_label.visible = _levels[_level_index].get("hard", false)
+	_mechanic_effects.clear()
+	_qa_reset_mechanic_effects()
 	_shown.clear()
 	_speed.clear()
 	_live.clear()
@@ -496,6 +516,7 @@ func _use_booster(booster: StringName, ring_id := -1) -> void:
 	_king.activity()
 	match booster:
 		&"rewind":
+			_mechanic_effects.clear()
 			var previous := _puzzle.remaining.duplicate()
 			_attempt.rewind()
 			for restored in _puzzle.remaining:
@@ -503,7 +524,13 @@ func _use_booster(booster: StringName, ring_id := -1) -> void:
 					_appearing[restored] = Vector2.ZERO
 					_shown[restored] += 0.65
 		&"key":
+			var was_frozen := _puzzle.rings[ring_id].frozen
+			var was_locked := _puzzle.is_locked(ring_id)
 			_attempt.use_key(ring_id)
+			if was_frozen and not _puzzle.rings[ring_id].frozen:
+				_add_mechanic_effect("ice", ring_id)
+			if was_locked and not _puzzle.is_locked(ring_id):
+				_add_mechanic_effect("lock", ring_id)
 		&"hammer":
 			_attempt.use_hammer(ring_id)
 			_hammered = ring_id
@@ -635,6 +662,7 @@ func _refresh_interface() -> void:
 		html.setAttribute("data-velokity-qa-status", Puzzle.Status.keys()[_puzzle.status].to_lower())
 		html.setAttribute("data-velokity-qa-moves", str(_puzzle.moves_left))
 		html.setAttribute("data-velokity-qa-level", str(_level_index + 1))
+		html.setAttribute("data-velokity-qa-hard", _hard_label.text if _hard_label.visible else "")
 		html.setAttribute("data-velokity-qa-tip", _mechanic_tip)
 		html.setAttribute("data-velokity-qa-busy", str(_busy))
 		html.setAttribute("data-velokity-qa-continue", str(offer))
@@ -666,6 +694,15 @@ func _pop_wave() -> void:
 		_juice.show_combo(_combo_count)
 		Audio.play_effect(&"ring_combo", 1.0 + minf(0.8, (_combo_count - 2) * 0.15))
 		_preview_after(&"calm" if Settings.get_value("calm_mode") else &"combo", 0.16)
+	for id in _puzzle.remaining:
+		if id in _puzzle.pending:
+			continue
+		var ring := _puzzle.rings[id]
+		for required in ring.chain:
+			if required in _puzzle.pending:
+				_add_mechanic_effect("chain", id, required)
+		if _puzzle.is_locked(id) and ring.lock in _puzzle.pending:
+			_add_mechanic_effect("lock", id)
 	_puzzle.pop_wave()
 	_hammered = -1
 	_update_board()
@@ -785,6 +822,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 	elif not settled:
 		queue_redraw()
+	_tick_mechanic_effects(delta)
 	_tick_celebration(delta)
 	_tick_preview(delta)
 
@@ -949,8 +987,13 @@ func _drag(point: Vector2) -> void:
 
 
 func _turn(ring_id: int, step: int, dragged := false) -> bool:
-	if _busy or not _attempt.turn(ring_id, step):
+	if _busy:
 		return false
+	var was_frozen := _puzzle.rings[ring_id].frozen
+	if not _attempt.turn(ring_id, step):
+		return false
+	if was_frozen and not _puzzle.rings[ring_id].frozen:
+		_add_mechanic_effect("ice", ring_id)
 	_message = ""
 	_combo_count = 0
 	_king.on_turn(_puzzle.moves_left)
@@ -991,8 +1034,7 @@ func _draw() -> void:
 			var first := _puzzle.rings[link.x].center
 			var second := _puzzle.rings[link.y].center
 			draw_dashed_line(first, second, Color("#bd8f65"), 3.0, 9.0, true, true)
-			_draw_gear(first)
-			_draw_gear(second)
+
 	_ring_surface.paint(_puzzle, _shown, _ring_color)
 	_board_overlay.queue_redraw()
 
@@ -1013,10 +1055,48 @@ func _draw_board_overlay() -> void:
 		_draw_result()
 	else:
 		_draw_mechanic_marks()
+		for effect in _mechanic_effects:
+			var ring := _puzzle.rings[effect.ring]
+			var center := BOARD.position + ring.center
+			match effect.kind:
+				"ice":
+					Marks.ice_shards(_board_overlay, center, ring.radius, effect.progress)
+				"chain":
+					Marks.line(_board_overlay, center, BOARD.position + _puzzle.rings[effect.other].center, effect.progress)
+				"lock":
+					Marks.lock_badge(_board_overlay, "lock", center, effect.progress)
+
+
+func _add_mechanic_effect(kind: String, ring: int, other := -1) -> void:
+	_mechanic_effects.append(MechanicEffect.new(kind, ring, other))
+	if Flow.qa_enabled():
+		var html: JavaScriptObject = JavaScriptBridge.get_interface("document").documentElement
+		var key := "data-velokity-qa-mechanic-effects"
+		html.setAttribute(key, "%s,%s" % [html.getAttribute(key), kind])
+
+
+func _qa_reset_mechanic_effects() -> void:
+	if Flow.qa_enabled():
+		var html: JavaScriptObject = JavaScriptBridge.get_interface("document").documentElement
+		html.setAttribute("data-velokity-qa-mechanic-effects", "")
+
+
+func _tick_mechanic_effects(delta: float) -> void:
+	if _mechanic_effects.is_empty():
+		return
+	var duration := 0.24 if Settings.get_value("calm_mode") else 0.48
+	for index in range(_mechanic_effects.size() - 1, -1, -1):
+		var effect := _mechanic_effects[index]
+		effect.progress += delta / duration
+		if effect.progress >= 1.0:
+			_mechanic_effects.remove_at(index)
+	_board_overlay.queue_redraw()
 
 
 func _draw_mechanic_marks() -> void:
 	var keys := {}
+	var badges := {}
+	var geared := {}
 	for id in _puzzle.remaining:
 		var ring := _puzzle.rings[id]
 		for required in ring.chain:
@@ -1038,21 +1118,26 @@ func _draw_mechanic_marks() -> void:
 					kind = "chain"
 					break
 		if not kind.is_empty():
+			badges[id] = true
 			Marks.mark(_board_overlay, kind, center, 19.0)
 		if keys.has(id):
-			var offset := Vector2(29, -23) if not kind.is_empty() else Vector2.ZERO
-			Marks.mark(_board_overlay, "key", center + offset, 16.0 if not kind.is_empty() else 19.0)
-		if ring.frozen:
-			for index in 4:
-				var direction := Vector2.from_angle((_shown[id] + 1.4 * index) * Puzzle.STEP_ANGLE + index * 1.6)
-				var tip := center + direction * (ring.radius - 25.0)
-				_board_overlay.draw_line(tip, tip - direction * 9, Color(Marks.ICE, 0.65), 2, true)
+			var offset := Vector2(47, -26) if not kind.is_empty() else Vector2.ZERO
+			Marks.lock_badge(_board_overlay, "key", center + offset)
+			badges[id] = true
+	for link in _puzzle.gear_links:
+		if link.x in _puzzle.remaining and link.y in _puzzle.remaining:
+			geared[link.x] = true
+			geared[link.y] = true
+	for id: int in geared:
+		var center := BOARD.position + _puzzle.rings[id].center
+		var offset := Vector2(0, 48) if badges.has(id) else Vector2.ZERO
+		Marks.mark(_board_overlay, "gear", center + offset, 17.0)
 
 
 func _ring_color(ring_id: int) -> Color:
 	var color: Color = RING_COLORS[ring_id]
-	if _puzzle.rings[ring_id].frozen:
-		color = color.lerp(Marks.ICE, 0.70)
+	if _puzzle.rings[ring_id].frozen or _puzzle.is_locked(ring_id):
+		color = color.darkened(0.19)
 	if ring_id in _appearing:
 		var spring: Vector2 = _appearing[ring_id]
 		color = INK.lerp(color, clampf(spring.x, 0.0, 1.0))
@@ -1073,14 +1158,6 @@ func _overlay_diamond(center: Vector2, radius: float, color: Color) -> void:
 		center + Vector2.UP * radius, center + Vector2.RIGHT * radius,
 		center + Vector2.DOWN * radius, center + Vector2.LEFT * radius,
 	]), color)
-
-
-func _draw_gear(center: Vector2) -> void:
-	draw_circle(center, 11.0, INK, true, -1, true)
-	draw_arc(center, 8.0, 0, TAU, 24, GOLD, 2.0, true)
-	for tooth in 6:
-		var direction := Vector2.from_angle(TAU * tooth / 6.0)
-		draw_line(center + direction * 7.0, center + direction * 11.0, GOLD, 3.0, true)
 
 
 func _draw_result() -> void:

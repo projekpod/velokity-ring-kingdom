@@ -2,7 +2,7 @@ extends RefCounted
 
 const CASTLE_PATH := "res://data/castle.json"
 const TREASURE_INTERVAL := 5
-const TREASURE_COUNT := 12
+const TREASURE_COUNT := 60
 const PAGE_SIZE := 9
 const PAGE_COUNT := ceili(float(TREASURE_COUNT) / PAGE_SIZE)
 const PAGE_COINS := 100
@@ -40,6 +40,14 @@ static func collected_on_page(treasures: Dictionary, page: int) -> int:
 	for treasure in range(first, mini(first + PAGE_SIZE, TREASURE_COUNT + 1)):
 		count += int(treasures.has(str(treasure)))
 	return count
+
+
+static func treasures_on_page(page: int) -> int:
+	return mini(PAGE_SIZE, TREASURE_COUNT - page * PAGE_SIZE)
+
+
+static func page_complete(treasures: Dictionary, page: int) -> bool:
+	return collected_on_page(treasures, page) == treasures_on_page(page)
 
 
 static func grant_page_bonus(snapshot: Dictionary) -> void:

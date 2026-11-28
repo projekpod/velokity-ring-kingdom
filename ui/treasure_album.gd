@@ -42,18 +42,16 @@ func _show_page() -> void:
 	for slot in _grid.get_children():
 		_grid.remove_child(slot)
 		slot.queue_free()
-	for index in Collection.PAGE_SIZE:
+	var available := Collection.treasures_on_page(_page)
+	for index in available:
 		var treasure := _page * Collection.PAGE_SIZE + index + 1
-		var exists := treasure <= Collection.TREASURE_COUNT
 		var collected := _treasures.has(str(treasure))
 		var row := floori(float(index) / 3.0)
 		var point := Vector2(51 + (index % 3) * 212, 325 + row * 216)
-		_add_slot(point, treasure, exists, collected)
+		_add_slot(point, treasure, collected)
 	var on_page := Collection.collected_on_page(_treasures, _page)
-	var available := mini(Collection.PAGE_SIZE, Collection.TREASURE_COUNT - _page * Collection.PAGE_SIZE)
 	_summary.text = tr("ALBUM_COUNT") % [on_page, available]
-	_bonus.visible = available == Collection.PAGE_SIZE
-	var key := "ALBUM_BONUS_CLAIMED" if on_page == Collection.PAGE_SIZE else "ALBUM_BONUS"
+	var key := "ALBUM_BONUS_CLAIMED" if on_page == available else "ALBUM_BONUS"
 	_bonus.text = tr(key) % [Collection.PAGE_COINS, Collection.PAGE_KEYS, tr("BOOST_KEY")]
 	_previous.disabled = _page == 0
 	_next.disabled = _page + 1 == Collection.PAGE_COUNT
@@ -65,7 +63,7 @@ func _show_page() -> void:
 	qa_screen("album")
 
 
-func _add_slot(point: Vector2, treasure: int, exists: bool, collected: bool) -> void:
+func _add_slot(point: Vector2, treasure: int, collected: bool) -> void:
 	var frame := Panel.new()
 	frame.position = point
 	frame.size = SLOT_SIZE
@@ -74,11 +72,9 @@ func _add_slot(point: Vector2, treasure: int, exists: bool, collected: bool) -> 
 	style.set_border_width_all(2 if collected else 1)
 	style.set_corner_radius_all(19)
 	style.border_color = GOLD if collected else Color("#654865")
-	style.bg_color = Color("#34233f") if exists else Color("#1f172d")
+	style.bg_color = Color("#34233f")
 	frame.add_theme_stylebox_override("panel", style)
 	_grid.add_child(frame)
-	if not exists:
-		return
 	var art := MetaArt.new()
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art.position = Vector2(40, 10)
@@ -89,9 +85,9 @@ func _add_slot(point: Vector2, treasure: int, exists: bool, collected: bool) -> 
 	else:
 		art.undiscovered()
 	var title := MetaArt.treasure_name(treasure) if collected else tr("ALBUM_UNFOUND")
-	_slot_label(frame, title, Rect2(6, 113, 182, 41), 19, CREAM if collected else MUTED)
+	_slot_label(frame, title, Rect2(6, 106, 182, 53), 19, CREAM if collected else MUTED)
 	_slot_label(frame, tr("LEVEL_NUMBER") % (treasure * Collection.TREASURE_INTERVAL),
-			Rect2(6, 150, 182, 34), 18, GOLD)
+			Rect2(6, 161, 182, 27), 18, GOLD)
 
 
 func _slot_label(frame: Control, text: String, rect: Rect2, font_size: int, color: Color) -> void:
