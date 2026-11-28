@@ -93,6 +93,17 @@ static func _test_castle(check: Callable, save: Node, economy: Node) -> void:
 	var areas := Collection.areas()
 	check.call(areas.map(func(area: Dictionary) -> String: return area.id) == expected.keys(),
 			"Castle areas have a stable unlock order")
+	var layout_ok := true
+	for area: Dictionary in areas:
+		for task: Dictionary in area.tasks:
+			var z: Variant = task.get("z", 0)
+			layout_ok = layout_ok and (z is float or z is int) and int(z) == z and z >= 0 \
+					and task.y >= 0.19 and task.y <= 0.83 and task.scale > 0.0 and task.scale <= 1.0
+	check.call(layout_ok, "Castle items sit in the visible band with whole-number layers")
+	for index in range(1, 7):
+		check.call(ResourceLoader.exists("res://art/source/castle/throne_hall/item_%d.png" % index),
+				"Throne hall item %d art is present" % index)
+	check.call(ResourceLoader.exists("res://art/source/castle/throne_hall/background.png"), "Throne hall background art is present")
 	check.call(not await economy.build_castle_task("royal_garden", 0)
 			and not await economy.build_castle_task("throne_hall", 1), "Later areas and tasks cannot be purchased early")
 	var spent := 0

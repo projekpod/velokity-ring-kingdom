@@ -91,7 +91,15 @@ func _add_item(area: Dictionary, index: int) -> Control:
 	item.position = Vector2(task.x, task.y) * PAGE - item.size * 0.5
 	item.pivot_offset = item.size * 0.5
 	item.castle_item(area.id, index + 1)
+	# Optional "z" in castle.json layers items (window behind throne, chandelier in front).
+	var layer := int(task.get("z", 0))
+	item.set_meta(&"layer", layer)
+	var slot := 0
+	for other in _items.get_children():
+		if int(other.get_meta(&"layer", 0)) <= layer:
+			slot += 1
 	_items.add_child(item)
+	_items.move_child(item, slot)
 	return item
 
 
