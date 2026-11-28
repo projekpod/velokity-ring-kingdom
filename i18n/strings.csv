@@ -3,4 +3,14 @@ SERIES_TITLE,VELOKITY,VELOKITY
 GAME_TITLE,Ring Kingdom,Ring Kingdom
 TITLE_TAGLINE,A royal ring puzzle,Teka-teki cincin kerajaan
 LANGUAGE_SWITCH,Switch to Indonesian,Ganti ke bahasa Inggris
-TITLE_STATUS,The royal puzzles are in preparation.,Teka-teki kerajaan sedang disiapkan.
+PLAY_DEMO,Play,Main
+DEMO_TITLE,Royal Ring Lock,Gembok Cincin Kerajaan
+DEMO_BACK,Title,Menu utama
+DEMO_RESTART,Restart,Ulangi
+DEMO_MOVES,Moves left: %d,Sisa langkah: %d
+DEMO_TURN,Tap to turn clockwise. Drag to turn either way.,Ketuk untuk putar ke kanan. Seret ke kedua arah.
+DEMO_GEARS,Linked rings turn in opposite directions.,Cincin tertaut berputar berlawanan arah.
+DEMO_WON,Lock opened!,Gembok terbuka!
+DEMO_WON_DETAIL,You freed all four rings.,Keempat cincin berhasil dilepas.
+DEMO_LOST,Out of moves,Langkah habis
+DEMO_LOST_DETAIL,Some rings are still locked.,Masih ada cincin yang terkunci.

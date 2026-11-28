@@ -2,17 +2,15 @@
 
 ## State
 
-T01 on `codex/t01-foundation` adds the Godot project, bilingual title, seven game autoloads, Playgama Bridge 2.4.4, the versioned catalog, quality gates and the Autopilot workflow. The final source images from main are used unchanged. The title uses the idle sprite and cushion. Castle scenery is drawn in code until castle art is supplied.
+T02 on `codex/t02-ring-core` adds the playable Royal Ring Lock demo. Play opens a four-ring board with three moves, one gear link, and automatic release waves. Tap a ring to rotate clockwise or drag to rotate in 30-degree steps in either direction. The last move can still win if the release waves clear the board. The demo has no economy progression.
 
-T01 passed [Quality gates #1](https://github.com/projekpod/velokity-ring-kingdom/actions/runs/46101542594) on foundation commit `4f0f35f`. The Web and screenshot jobs passed. Pages deployment runs on main. The level gate checks the empty foundation catalog. Ring gameplay and solver-backed level checks belong to T02 and T03.
+The bilingual title uses the supplied king and cushion art. The demo uses the idle and blink sprites at the same position and scale. The level catalog remains empty because the solver and generated levels belong to T03.
 
 ## Local verification
 
-Godot import and both Web exports finished without errors or warnings. The Godot runner passed 20 checks, the Node runner passed 13 Autopilot tests, and the level tool verified schema 1. Chromium captured the title in both languages and orientations, verified that the chosen language survives a reload through Bridge storage, and opened the public build with and without the SDK. The Web export is 41,033,434 bytes (41.03 MB).
+The Godot runner passed 50 checks, the Node runner passed 13 Autopilot tests, and the level tool verified catalog schema 1. Both Web presets exported without Godot errors or warnings. The public export is 41,052,222 bytes (41.05 MB). Chromium verified the title in both orientations, language persistence, the snapped drag and mobile touch targets, and the win and loss flows.
 
-## Commands
-
-From the repository root:
+Run these commands from the repository root:
 
 ```sh
 godot --headless --import
@@ -26,10 +24,10 @@ python3 tools/report_web_size.py build/web
 node .github/qa/capture.mjs http://127.0.0.1:8765/ build/qa-screenshots
 ```
 
-Browser prerequisites and the server command are in README.
+Browser prerequisites and the server command are in README. The checked-in captures under `docs/qa/t02/` show the title, initial board, and win state. To reproduce the win, tap gold once, wait for gold and red to pop, then tap purple twice.
 
 ## Next steps
 
-1. Implement T02 geometry and gap coverage with unit tests.
-2. Add snapped rotation, linked gears and automatic release cascades.
-3. Wire move limits and win/loss outcomes, then run the gates for T02.
+1. Implement the T03 Python solver with the same rotation, gear, gap and release rules as T02.
+2. Generate 60 levels and assign difficulty-based move limits.
+3. Extend the catalog gate to prove each level solvable within its limit.
