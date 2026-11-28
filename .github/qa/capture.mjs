@@ -233,7 +233,8 @@ async function captureMeta() {
   const saved = () => page.evaluate(() => window.velokityPortalFixture.saved());
   const capture = async name => {
     const png = await canvas.screenshot();
-    assert(png.length > 5000 && png.length <= 300_000, `Unexpected size for ${name}.png: ${png.length}`);
+    // Painted castle backgrounds make full-page PNGs larger than code-drawn screens.
+    assert(png.length > 5000 && png.length <= 1_500_000, `Unexpected size for ${name}.png: ${png.length}`);
     await writeFile(join(output, `${name}.png`), png);
   };
   const attribute = (key, value) => page.waitForFunction(([key, value]) =>
