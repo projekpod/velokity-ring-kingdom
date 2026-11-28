@@ -2,6 +2,7 @@ extends SceneTree
 
 const SaveSchema := preload("res://scripts/autoload/save.gd")
 const RingCoreTests := preload("res://tests/ring_core.gd")
+const RingFeelTests := preload("res://tests/ring_feel.gd")
 const TEST_SAVE := "user://foundation-test-save.json"
 
 var _checks := 0
@@ -53,6 +54,7 @@ func _run() -> void:
 	save.storage_path = original_path
 	save.data = original_data
 	RingCoreTests.run(check)
+	RingFeelTests.run(check)
 	print("Game tests: %d passed, %d failed" % [_checks - _failures, _failures])
 	quit(1 if _failures else 0)
 

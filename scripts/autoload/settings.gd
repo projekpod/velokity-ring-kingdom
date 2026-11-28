@@ -56,6 +56,11 @@ func _apply_locale() -> void:
 	TranslationServer.set_locale(_device_locale if locale.is_empty() else locale)
 
 
+func vibrate_tick() -> void:
+	if get_value("vibration") and not get_value("calm_mode"):
+		Input.vibrate_handheld(12)
+
+
 func vibrate_for_mistake() -> void:
 	if get_value("vibration") and not get_value("calm_mode"):
 		Input.vibrate_handheld(45)

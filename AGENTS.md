@@ -34,6 +34,7 @@
 
 - Give Velokity breathing, blinks, bounce, squash and stretch, crown wobble, cape flutter and expression swaps. He reacts to every action.
 - Give ring pops confetti, sparks and a small screen punch. Cascades build combos. Use four celebration tiers and web-safe CPU particles.
+- Rings glide on a damped spring (`scripts/rings/ring_motion.gd`, ~0.3 s per tapped step) and follow the finger between detents while dragged; pops wait until the slide settles. A tap plays `ring_turn`, each dragged step plays `ring_tick` plus a light vibration tick, and `ring_scrape` loops with volume and pitch following drag speed. Regenerate these sounds with `tools/gen_ring_audio.py`.
 - Calm Mode reduces shake, flashes and vibration and shortens animations. Use at most three flashes per second. Make sequences of at least two seconds skippable after one second.
 
 ## Monetization rules (behind Ads/Economy interfaces)

@@ -2,6 +2,7 @@ extends Control
 
 const Puzzle := preload("res://scripts/rings/ring_puzzle.gd")
 const Demo := preload("res://scripts/rings/ring_demo.gd")
+const Motion := preload("res://scripts/rings/ring_motion.gd")
 const KING_IDLE := preload("res://art/source/velokity/king_idle.png")
 const KING_BLINK := preload("res://art/source/velokity/king_idle_blink.png")
 
@@ -14,6 +15,13 @@ const RING_COLORS := [Color("#e7ab53"), Color("#e86875"), Color("#69b8ee"), Colo
 const HIT_RADIUS := 54.0
 const DRAG_SLOP := 12.0
 const POP_DELAY := 0.30
+# Rings glide like a metal pipe in a groove: a spring eases the drawn angle to
+# the logical step. Slightly underdamped for a small detent bounce.
+const SPRING := 14.0
+const SPRING_DRAG := 30.0
+const DAMPING := 0.78
+const SETTLED_STEPS := 0.02
+const DRAG_RESIST := 0.45
 const MOUSE_POINTER := -1
 const NO_POINTER := -2
 
@@ -36,6 +44,9 @@ var _previous_angle: float
 var _drag_angle: float
 var _drag_steps: int
 var _dragging: bool
+var _shown: Array[float] = []
+var _speed: Array[float] = []
+var _live: Array[float] = []
 
 
 func _ready() -> void:
@@ -122,6 +133,13 @@ func _restart() -> void:
 		Audio.play_effect(&"button")
 	_pointer = NO_POINTER
 	_puzzle = Demo.create()
+	_shown.clear()
+	_speed.clear()
+	_live.clear()
+	for ring in _puzzle.rings:
+		_shown.append(float(ring.step))
+		_speed.append(0.0)
+		_live.append(0.0)
 	Analytics.record(&"puzzle_started")
 	_update_board()
 
@@ -161,12 +179,64 @@ func _process(delta: float) -> void:
 			_king.texture = KING_IDLE
 			_blink_left = randf_range(3.0, 6.0) - 0.12
 
+	var settled := _animate_rings(delta)
+	_update_scrape()
 	if _puzzle.status == Puzzle.Status.RESOLVING:
-		_pop_left -= delta
-		if _pop_left <= 0.0:
-			_puzzle.pop_wave()
-			_update_board()
+		# Let the ring finish sliding before it sparkles and pops.
+		if settled:
+			_pop_left -= delta
+			if _pop_left <= 0.0:
+				_puzzle.pop_wave()
+				_update_board()
 		queue_redraw()
+	elif not settled:
+		queue_redraw()
+
+
+func _exit_tree() -> void:
+	Audio.set_scrape(0.0)
+
+
+func _animate_rings(delta: float) -> bool:
+	var settled := true
+	var held := _pointer != NO_POINTER and _dragging
+	var calm: bool = Settings.get_value("calm_mode")
+	for ring_id in _puzzle.remaining:
+		var omega := SPRING_DRAG if held and _live[ring_id] != 0.0 else SPRING
+		if calm:
+			omega *= 1.6
+		var target := _shown[ring_id] + Motion.wrap_steps(_puzzle.rings[ring_id].step + _live[ring_id] - _shown[ring_id])
+		var moved := Motion.spring(_shown[ring_id], _speed[ring_id], target, omega, DAMPING, delta)
+		_shown[ring_id] = moved.x
+		_speed[ring_id] = moved.y
+		if absf(target - _shown[ring_id]) > SETTLED_STEPS or absf(_speed[ring_id]) > 0.3:
+			settled = false
+		elif _live[ring_id] == 0.0:
+			_shown[ring_id] = target
+			_speed[ring_id] = 0.0
+	return settled
+
+
+func _update_scrape() -> void:
+	if _pointer != NO_POINTER and _dragging and _pressed_ring in _puzzle.remaining:
+		var speed := absf(_speed[_pressed_ring])
+		Audio.set_scrape(clampf(speed / 5.0, 0.0, 1.0) * 0.9, 0.85 + clampf(speed / 10.0, 0.0, 1.0) * 0.35)
+	else:
+		Audio.set_scrape(0.0)
+
+
+func _set_live(ring_id: int, value: float) -> void:
+	_live[ring_id] = value
+	for link in _puzzle.gear_links:
+		if link.x == ring_id and link.y in _puzzle.remaining:
+			_live[link.y] = -value
+		elif link.y == ring_id and link.x in _puzzle.remaining:
+			_live[link.x] = -value
+
+
+func _clear_live() -> void:
+	for ring_id in _live.size():
+		_live[ring_id] = 0.0
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -178,6 +248,7 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventScreenTouch:
 		if event.canceled and _pointer == event.index:
 			_pointer = NO_POINTER
+			_clear_live()
 		elif not event.canceled:
 			_press_or_release(event.index, event.position, event.pressed)
 	elif event is InputEventScreenDrag and _pointer == event.index:
@@ -201,6 +272,7 @@ func _press_or_release(pointer: int, point: Vector2, pressed: bool) -> void:
 	elif pointer == _pointer:
 		_drag(point)
 		_pointer = NO_POINTER
+		_clear_live()
 		if not _dragging:
 			_turn(_pressed_ring, 1)
 		accept_event()
@@ -238,18 +310,24 @@ func _drag(point: Vector2) -> void:
 	var steps := roundi(_drag_angle / Puzzle.STEP_ANGLE) - _drag_steps
 	var direction := signi(steps)
 	for step in absi(steps):
-		if not _turn(_pressed_ring, direction):
+		if not _turn(_pressed_ring, direction, true):
 			break
 		_drag_steps += direction
 		if _puzzle.status != Puzzle.Status.PLAYING:
 			_pointer = NO_POINTER
 			break
+	if _pointer == NO_POINTER:
+		_clear_live()
+	else:
+		# The ring follows the finger between detents and resists past the move limit.
+		_set_live(_pressed_ring, clampf(_drag_angle / Puzzle.STEP_ANGLE - _drag_steps, -DRAG_RESIST, DRAG_RESIST))
 
 
-func _turn(ring_id: int, step: int) -> bool:
+func _turn(ring_id: int, step: int, dragged := false) -> bool:
 	if not _puzzle.turn(ring_id, step):
 		return false
-	Audio.play_effect(&"button")
+	Audio.play_effect(&"ring_tick" if dragged else &"ring_turn")
+	Settings.vibrate_tick()
 	_update_board()
 	return true
 
@@ -298,7 +376,7 @@ func _draw() -> void:
 func _draw_ring(ring_id: int) -> void:
 	var ring := _puzzle.rings[ring_id]
 	var gap := ring.gaps[0]
-	var gap_start := gap.x + ring.step * Puzzle.STEP_ANGLE
+	var gap_start := gap.x + _shown[ring_id] * Puzzle.STEP_ANGLE
 	var from := gap_start + gap.y
 	var to := gap_start + TAU
 	var color: Color = RING_COLORS[ring_id]
@@ -328,8 +406,17 @@ func _draw_overlaps() -> void:
 				var ring_id := first if index == 0 else second
 				var ring := _puzzle.rings[ring_id]
 				var angle := (points[index] - ring.center).angle()
-				if not ring.covers(angle - 0.22) and not ring.covers(angle + 0.22):
+				if not _covers_shown(ring_id, angle - 0.22) and not _covers_shown(ring_id, angle + 0.22):
 					_draw_ring_band(ring, angle - 0.22, angle + 0.22, RING_COLORS[ring_id], 10)
+
+
+func _covers_shown(ring_id: int, angle: float) -> bool:
+	var ring := _puzzle.rings[ring_id]
+	for gap in ring.gaps:
+		var middle := gap.x + gap.y / 2.0 + _shown[ring_id] * Puzzle.STEP_ANGLE
+		if absf(angle_difference(middle, angle)) <= gap.y / 2.0:
+			return true
+	return false
 
 
 func _draw_sparkle(ring: Puzzle.Ring) -> void:
