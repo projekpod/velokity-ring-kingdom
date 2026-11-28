@@ -6,7 +6,7 @@ T07b on `codex/t07b-playtest-fixes` renders each ring as a continuous shaded tub
 
 The booster bar uses one button per booster. A stocked button shows its icon, name, and badge. A depleted button buys one at the displayed price. The first tap shows the booster description. The map accepts mouse and touch drags across level buttons, retains taps below 12 pixels, and supports inertia and the wheel.
 
-The procedural menu and level music loops run for 64 and 72 seconds, peak at −16 dBFS, and crossfade for one second. The Music bus honors the Settings controls and pauses with the scene tree. Gameplay vibration uses 25 ms for ticks, 40 ms for pops, and a 60/40/60 ms win pattern. Enabling Vibration plays a 60 ms preview. Calm Mode suppresses gameplay haptics.
+The procedural menu and level music loops run for 64 and 72 seconds, peak at −6 dBFS (RMS about −23 dBFS, ~10 dB under the effects), and crossfade for one second. The Music bus honors the Settings controls and pauses with the scene tree. Gameplay vibration uses 25 ms for ticks, 40 ms for pops, and a 60/40/60 ms win pattern. Enabling Vibration plays a 60 ms preview. Calm Mode suppresses gameplay haptics.
 
 Fur preview and equipped outfits use luminance ramps. The shader protects bright white trim and irises and colors paw pads and inner ears with fur. The four celebrations display Good, Great, Perfect, and Royal! in English and their Indonesian equivalents.
 

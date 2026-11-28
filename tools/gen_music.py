@@ -8,7 +8,7 @@ import sys
 import wave
 
 RATE = 24000
-PEAK = 10 ** (-16 / 20)
+PEAK = 10 ** (-6 / 20)  # music sits ~10 dB under the effects (RMS ~-23 dBFS)
 BARS = 24
 CHORDS = (
     (50, 54, 57, 62), (45, 52, 57, 61), (47, 54, 59, 62), (43, 50, 55, 59),
