@@ -1,0 +1,62 @@
+extends SceneTree
+
+const SaveSchema := preload("res://scripts/autoload/save.gd")
+const TEST_SAVE := "user://foundation-test-save.json"
+
+var _checks := 0
+var _failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var save := root.get_node("Save")
+	var settings := root.get_node("Settings")
+	var economy := root.get_node("Economy")
+	var analytics := root.get_node("Analytics")
+	var ads := root.get_node("Ads")
+
+	check(SaveSchema.defaults().version == 1, "Save schema version")
+	check(SaveSchema.BRIDGE_KEY == "velokity-ring-kingdom-save", "Storage is isolated from the sister game")
+	var migrated := SaveSchema.migrate({
+		"coins": 31.0, "stars": -1, "settings": {"language": "id", "music_volume": 101, "calm_mode": true},
+	})
+	check(migrated.coins == 31 and migrated.stars == 0, "Migration sanitizes balances")
+	check(migrated.settings.language == "id" and migrated.settings.calm_mode, "Migration retains valid preferences")
+	check(migrated.settings.music_volume == 100, "Migration rejects volume overflow")
+	check(SaveSchema.migrate({"version": 2}).is_empty(), "Migration rejects future schema")
+
+	var original_path: String = save.storage_path
+	var original_data: Dictionary = save.data
+	save.storage_path = TEST_SAVE
+	save.data = SaveSchema.defaults()
+	check(await economy.earn(30), "Coins can be earned")
+	check(not await economy.spend(31), "Overspend is rejected")
+	check(await economy.spend(5) and economy.balance() == 25, "Valid spend changes balance")
+	check(economy.stars() == 0, "Coin operations preserve stars")
+	check(await settings.set_value("language", "id"), "Indonesian preference can be set")
+	check(TranslationServer.translate("TITLE_TAGLINE") == "Teka-teki cincin kerajaan", "Indonesian translation is loaded")
+	check(await settings.set_value("language", "en"), "English preference can be set")
+	check(TranslationServer.translate("TITLE_TAGLINE") == "A royal ring puzzle", "English translation is loaded")
+	check(save.load_game() == OK and economy.balance() == 25, "Saved balance round-trips")
+	check(not await settings.set_value("language", "xx"), "Unsupported locale is rejected")
+	check(ads.supports_rewarded(), "Native development uses FakeAds")
+	check(not ads.request_interstitial_after_result(1), "FakeAds protects early sessions")
+	check(not ads.request_rewarded(&"unknown"), "Unknown ad placements are rejected")
+	analytics.record(&"puzzle_started")
+	analytics.record(&"unknown")
+	check(analytics.count(&"puzzle_started") == 1 and analytics.count(&"unknown") == 0, "Analytics is a local allowlisted counter")
+	DirAccess.remove_absolute(TEST_SAVE)
+	save.storage_path = original_path
+	save.data = original_data
+	print("Foundation tests: %d passed, %d failed" % [_checks - _failures, _failures])
+	quit(1 if _failures else 0)
+
+
+func check(condition: bool, description: String) -> void:
+	_checks += 1
+	if not condition:
+		_failures += 1
+		printerr("FAIL: " + description)

@@ -1,0 +1,232 @@
+extends Node
+
+signal startup_finished
+signal _bridge_read(ok: bool, value: Variant)
+signal _bridge_written(ok: bool)
+signal _queue_drained
+
+const VERSION := 1
+const VOLUME_SETTINGS := ["music_volume", "effects_volume"]
+const PATH := "user://save.json"
+const BRIDGE_KEY := "velokity-ring-kingdom-save"
+
+var data := defaults()
+var storage_path := PATH
+var _future_saves: Dictionary = {}
+var _corrupt_saves: Dictionary = {}
+var startup_complete := false
+var _bridge_storage
+var _bridge_set: Callable
+var _bridge_key := BRIDGE_KEY
+var _bridge_writable := true
+var _bridge_write_busy := false
+var _pending_writes: Array[WriteRequest] = []
+
+
+class WriteRequest extends RefCounted:
+	signal finished(error: Error)
+	var snapshot: Dictionary
+
+	func _init(value: Dictionary) -> void:
+		snapshot = value.duplicate(true)
+
+
+func _ready() -> void:
+	if OS.has_feature("web"):
+		if OS.has_feature("qa"):
+			storage_path = "user://qa-save.json"
+			_bridge_key += "-qa"
+		_bridge_storage = get_node("/root/Bridge").storage
+		if _bridge_storage != null:
+			_bridge_set = func(key: String, value: String, callback: Callable) -> void:
+				_bridge_storage.set(key, value, callback)
+	if _bridge_storage == null:
+		load_game()
+	else:
+		await _load_bridge()
+	startup_complete = true
+	startup_finished.emit()
+
+
+func _load_bridge() -> void:
+	_bridge_storage.get([_bridge_key], _on_bridge_read)
+	var response: Array = await _bridge_read
+	if not response[0] or not response[1] is Array or response[1].size() != 1:
+		_bridge_writable = false
+		return
+	var raw: Variant = response[1][0]
+	if raw == null:
+		if not FileAccess.file_exists(storage_path):
+			return
+		_bridge_writable = load_game() == OK
+		if _bridge_writable:
+			_bridge_writable = await _write_bridge(_bridge_key, JSON.stringify(data))
+			if _bridge_writable and FileAccess.file_exists(storage_path):
+				DirAccess.remove_absolute(storage_path)
+		return
+
+	var json := JSON.new()
+	if raw is String and json.parse(raw) == OK and json.data is Dictionary:
+		var version: Variant = json.data.get("version", 0)
+		if _is_version(version):
+			if version > VERSION:
+				_future_saves[storage_path] = true
+			else:
+				data = migrate(json.data)
+			return
+	var archive := "%s-corrupt-%d" % [_bridge_key, int(Time.get_unix_time_from_system() * 1000000.0)]
+	_bridge_writable = await _write_bridge(archive, raw if raw is String else JSON.stringify(raw))
+	if _bridge_writable:
+		_bridge_writable = await _write_bridge(_bridge_key, JSON.stringify(data))
+
+
+func _on_bridge_read(ok: bool, value: Variant) -> void:
+	_bridge_read.emit.call_deferred(ok, value)
+
+
+func _on_bridge_written(ok: bool) -> void:
+	_bridge_written.emit.call_deferred(ok)
+
+
+func _write_bridge(key: String, value: String) -> bool:
+	_bridge_set.call(key, value, _on_bridge_written)
+	return await _bridge_written
+
+
+# Transactions that read the saved state wait before validating or taking their snapshot.
+func wait_for_pending_writes() -> void:
+	while _bridge_write_busy:
+		await _queue_drained
+
+
+func commit(snapshot: Dictionary) -> Error:
+	if not _bridge_set.is_valid():
+		return write_game(snapshot)
+	if not startup_complete:
+		return ERR_BUSY
+	if not _bridge_writable or _future_saves.has(storage_path):
+		return ERR_FILE_CANT_WRITE
+	var request := WriteRequest.new(snapshot)
+	_pending_writes.push_back(request)
+	if not _bridge_write_busy:
+		_bridge_write_busy = true
+		_drain_writes()
+	return await request.finished
+
+
+func _drain_writes() -> void:
+	while not _pending_writes.is_empty():
+		var request: WriteRequest = _pending_writes.pop_front()
+		var saved := await _write_bridge(_bridge_key, JSON.stringify(request.snapshot))
+		if saved:
+			data = request.snapshot
+		request.finished.emit(OK if saved else ERR_FILE_CANT_WRITE)
+	_bridge_write_busy = false
+	_queue_drained.emit.call_deferred()
+
+
+static func defaults() -> Dictionary:
+	return {
+		"version": VERSION,
+		"coins": 0,
+		"stars": 0,
+		"settings": {"sound": true, "music": true, "music_volume": 100, "effects_volume": 100, "vibration": true, "calm_mode": false, "language": ""},
+	}
+
+
+static func migrate(raw: Dictionary) -> Dictionary:
+	var version: Variant = raw.get("version", 0)
+	if not _is_version(version) or version > VERSION:
+		return {}
+	var result := defaults()
+	for currency in ["coins", "stars"]:
+		var amount: Variant = raw.get(currency)
+		if _is_version(amount) and amount <= 2147483647:
+			result[currency] = int(amount)
+	var stored_settings: Variant = raw.get("settings")
+	if stored_settings is Dictionary:
+		for key: String in result.settings:
+			var value: Variant = stored_settings.get(key)
+			if key in VOLUME_SETTINGS:
+				if _is_version(value) and value <= 100:
+					result.settings[key] = int(value)
+			elif typeof(value) == typeof(result.settings[key]):
+				result.settings[key] = value
+		if result.settings.language not in ["", "en", "id"]:
+			result.settings.language = ""
+	return result
+
+
+static func _is_version(version: Variant) -> bool:
+	return (version is int or version is float) and is_finite(version) and version >= 0 and version == floor(version)
+
+
+func load_game(path := "") -> Error:
+	if path.is_empty():
+		path = storage_path
+	if not FileAccess.file_exists(path):
+		data = defaults()
+		_future_saves.erase(path)
+		_corrupt_saves.erase(path)
+		return OK
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return FileAccess.get_open_error()
+	var json := JSON.new()
+	var parsed := json.parse(file.get_as_text())
+	file.close()
+	_future_saves.erase(path)
+	_corrupt_saves.erase(path)
+	if parsed == OK and json.data is Dictionary:
+		var version: Variant = json.data.get("version", 0)
+		if _is_version(version):
+			if version > VERSION:
+				_future_saves[path] = true
+				return ERR_FILE_UNRECOGNIZED
+			data = migrate(json.data)
+			return OK
+	data = defaults()
+	_corrupt_saves[path] = true
+	return _archive_corrupt(path)
+
+
+func _archive_corrupt(path: String) -> Error:
+	if not FileAccess.file_exists(path):
+		_corrupt_saves.erase(path)
+		return OK
+	var prefix := "%s.corrupt-%d" % [path.get_basename(), int(Time.get_unix_time_from_system())]
+	var archive := prefix + ".json"
+	var suffix := 1
+	while FileAccess.file_exists(archive) or DirAccess.dir_exists_absolute(archive):
+		archive = "%s-%d.json" % [prefix, suffix]
+		suffix += 1
+	var error := DirAccess.rename_absolute(path, archive)
+	if error == OK:
+		_corrupt_saves.erase(path)
+	return error
+
+
+func write_game(snapshot: Dictionary, path := "") -> Error:
+	if path.is_empty():
+		path = storage_path
+	if _future_saves.has(path):
+		return ERR_FILE_UNRECOGNIZED
+	if _corrupt_saves.has(path):
+		var error := _archive_corrupt(path)
+		if error != OK:
+			return error
+	var staged := path + ".tmp"
+	var file := FileAccess.open(staged, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(JSON.stringify(snapshot))
+	file.flush()
+	var error := file.get_error()
+	file.close()
+	if error == OK:
+		error = DirAccess.rename_absolute(staged, path)
+	if error == OK:
+		data = snapshot
+	else:
+		DirAccess.remove_absolute(staged)
+	return error
