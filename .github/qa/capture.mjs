@@ -56,10 +56,10 @@ async function captureLevelFlow(page, canvas) {
   await click(140, 1110); // Rewind
   await waitForBoard(page, 1);
   assert.equal((await saved()).boosters.rewind, 0);
-  await click(140, 1212); // Buy Rewind
+  await click(140, 1110); // Buy Rewind from the depleted button
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.coins === 160);
   await waitForBoard(page, 1);
-  await click(611, 1150); // Free booster via rewarded ad
+  await click(360, 1234); // Free booster via rewarded ad
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.booster_ad_levels["1"]);
   await waitForBoard(page, 1);
   assert.equal((await saved()).boosters.rewind, 2);
@@ -521,6 +521,150 @@ async function captureShop() {
   }
 }
 
+async function capturePlaytest() {
+  const page = await browser.newPage({ viewport: portrait, locale: "en-US", deviceScaleFactor: 1 });
+  const canvas = page.locator("canvas");
+  const errors = watchErrors(page);
+  const click = (x, y) => page.mouse.click(x, y);
+  const attr = key => page.locator("html").getAttribute(`data-velokity-qa-${key}`);
+  const saved = () => page.evaluate(() => window.velokityPortalFixture.saved());
+  const store = async (name, png) => {
+    assert(png.length > 5_000 && png.length <= 300_000, `${name}.png has ${png.length} bytes`);
+    await writeFile(join(output, `${name}.png`), png);
+    return png;
+  };
+  const capture = async name => store(name, await canvas.screenshot());
+  try {
+    await page.addInitScript(() => {
+      const key = "qa-portal:velokity-ring-kingdom-save-qa";
+      if (localStorage.getItem(key) === null) {
+        localStorage.setItem(key, JSON.stringify({ version: 4, coins: 200, unlocked_level: 21 }));
+      }
+      window.velokityHaptics = [];
+      Object.defineProperty(navigator, "vibrate", {
+        value: pattern => { window.velokityHaptics.push(pattern); return true; },
+      });
+    });
+    await page.route("**/playgama-bridge.js", route =>
+      route.fulfill({ contentType: "application/javascript", body: portalFixture }));
+    await openGame(page, new URL("web-qa/index.html?qa_fur_pixels=1", baseUrl), "title");
+    await click(360, 997);
+    await waitForScreen(page, "map");
+    const startingOffset = Number(await attr("scroll"));
+    assert.ok(startingOffset > 1800);
+    const x = 360 + 187 * Math.sin(20 * 0.65);
+    await page.mouse.move(x, 700);
+    await page.mouse.down();
+    await page.mouse.move(x, 895, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForFunction(offset =>
+      Number(document.documentElement.dataset.velokityQaScroll) < offset - 150, startingOffset);
+    assert.equal(await attr("screen"), "map");
+    for (let index = 0; index < 30 && Number(await attr("scroll")) > 0; index++) {
+      await page.mouse.wheel(0, -900);
+    }
+    await page.waitForFunction(() => Number(document.documentElement.dataset.velokityQaScroll) === 0);
+    await capture("t07b-map-earlier-levels");
+
+    await click(589, 91);
+    await waitForScreen(page, "settings");
+    await click(518, 781);
+    await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.vibration === false);
+    // Bridge writes before the Godot settings button releases its save lock.
+    for (let index = 0; index < 6 && !(await saved()).settings.vibration; index++) {
+      await page.evaluate(() => new Promise(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await click(518, 781);
+    }
+    await page.waitForFunction(() => window.velokityHaptics.some(pattern => pattern.length === 1 && pattern[0] === 60));
+    await capture("t07b-settings");
+    await click(130, 90);
+    await waitForScreen(page, "map");
+    await page.mouse.move(360, 700);
+    // Re-entering the map focuses the current level. Scroll back to level one.
+    for (let index = 0; index < 30 && Number(await attr("scroll")) > 0; index++) {
+      await page.mouse.wheel(0, -900);
+    }
+    await page.waitForFunction(() => Number(document.documentElement.dataset.velokityQaScroll) === 0);
+    await page.mouse.move(360, 458);
+    await page.mouse.down();
+    await page.mouse.move(365, 463);
+    await page.mouse.up();
+    await waitForBoard(page, 1);
+    const devtools = await page.context().newCDPSession(page);
+    const setDensity = async deviceScaleFactor => {
+      await devtools.send("Emulation.setDeviceMetricsOverride", {
+        ...portrait, deviceScaleFactor, mobile: false,
+      });
+      await page.waitForFunction(density =>
+        document.querySelector("canvas").width === 720 * density && devicePixelRatio === density, deviceScaleFactor);
+    };
+    const captureZoom = async (name, rect) => {
+      const { data } = await devtools.send("Page.captureScreenshot", {
+        format: "png", clip: { ...rect, scale: 1 }, captureBeyondViewport: true,
+      });
+      const png = Buffer.from(data, "base64");
+      assert.equal(png.readUInt32BE(16), rect.width * 2);
+      assert.equal(png.readUInt32BE(20), rect.height * 2);
+      await store(name, png);
+    };
+    await setDensity(2);
+    await captureZoom("t07b-ring-crossing-2x", { x: 291, y: 555, width: 148, height: 120 });
+    await captureZoom("t07b-ring-gap-2x", { x: 458, y: 549, width: 160, height: 176 });
+    await setDensity(1);
+    await devtools.detach();
+    await capture("t07b-boosters-stock");
+    await click(558, 695);
+    await waitForBoard(page, 1, "playing", 3);
+    await click(138, 1123);
+    await waitForBoard(page, 1);
+    assert.equal((await saved()).boosters.rewind, 0);
+    await capture("t07b-boosters-empty");
+    await click(138, 1123);
+    await page.waitForFunction(() => window.velokityPortalFixture.saved()?.boosters.rewind === 1);
+    assert.equal((await saved()).coins, 160);
+    await waitForBoard(page, 1);
+
+    await click(137, 85);
+    await waitForScreen(page, "map");
+    await click(360, 90);
+    await waitForScreen(page, "shop");
+    await click(575, 201);
+    const pixelPoints = [[426, 380], [351, 341], [390, 447], [472, 508], [321, 320]];
+    const samples = async png => page.evaluate(async ({ base64, pixelPoints }) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const rectangle = new OffscreenCanvas(image.width, image.height);
+      const context = rectangle.getContext("2d", { willReadFrequently: true });
+      context.drawImage(image, 0, 0);
+      return pixelPoints.map(([x, y]) => Array.from(context.getImageData(x, y, 1, 1).data).slice(0, 3));
+    }, { base64: png.toString("base64"), pixelPoints });
+    await page.waitForFunction(() => document.documentElement.dataset.velokityQaShopItem === "blue_grey");
+    const base = await samples(await canvas.screenshot({ scale: "css" }));
+    await click(252, 765);
+    await page.waitForFunction(() => document.documentElement.dataset.velokityQaShopItem === "lilac");
+    const lilac = await samples(await canvas.screenshot({ scale: "css" }));
+    await click(468, 765);
+    await page.waitForFunction(() => document.documentElement.dataset.velokityQaShopItem === "golden_shaded");
+    const golden = await samples(await capture("t07b-king-golden-shaded"));
+    const delta = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+    for (const tinted of [lilac, golden]) {
+      assert.ok(delta(tinted[0], base[0]) <= 4, `Ermine changed from ${base[0]} to ${tinted[0]}`);
+      assert.ok(delta(tinted[1], base[1]) <= 4, `Iris changed from ${base[1]} to ${tinted[1]}`);
+      assert.ok(delta(tinted[3], base[3]) >= 12, `Paw pad did not recolor: ${tinted[3]}`);
+      assert.ok(delta(tinted[4], base[4]) >= 12, `Inner ear did not recolor: ${tinted[4]}`);
+    }
+    const [r, g, b] = golden[2];
+    const hue = 60 * (g - b) / (r - b);
+    assert.ok(r > g && g > b && hue >= 30 && hue <= 45, `Golden Shaded pixel ${golden[2]} has hue ${hue}`);
+    assert.deepEqual(errors, [], "Playtest fixes logged errors or warnings");
+    console.log("Verified map drag and wheel, booster purchases, haptic preview and shader pixels");
+  } catch (error) {
+    throw new Error(`T07b QA failed: ${errors.join("\n")}`, { cause: error });
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyTouch() {
   const page = await browser.newPage({
     viewport: { width: 360, height: 640 },
@@ -610,6 +754,7 @@ try {
   await captureJuiceScenarios();
   await captureMeta();
   await captureShop();
+  await capturePlaytest();
 } finally {
   await browser.close();
 }

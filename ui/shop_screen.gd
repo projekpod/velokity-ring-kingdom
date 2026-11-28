@@ -38,6 +38,8 @@ func _ready() -> void:
 	_king.position = Vector2(360, 566)
 	_king.idle_reactions_enabled = false
 	content.add_child(_king)
+	if qa_enabled() and JavaScriptBridge.eval('new URLSearchParams(location.search).has("qa_fur_pixels")', true):
+		_king.set_process(false)
 
 	for index in 5:
 		var point := Vector2(44 + (index % 3) * 215, 606 + floori(float(index) / 3.0) * 109)

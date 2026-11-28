@@ -6,6 +6,8 @@ const Attempt := preload("res://scripts/rings/ring_attempt.gd")
 const Collection := preload("res://scripts/meta/collection.gd")
 const MetaArt := preload("res://ui/meta_art.gd")
 const Flow := preload("res://ui/flow_screen.gd")
+const BoosterButton := preload("res://ui/booster_button.gd")
+const RingSurface := preload("res://ui/ring_surface.gd")
 const Motion := preload("res://scripts/rings/ring_motion.gd")
 const KingActor := preload("res://ui/king_actor.gd")
 const BoardJuice := preload("res://ui/board_juice.gd")
@@ -56,7 +58,9 @@ var _rewards: Dictionary = {}
 var _message := ""
 var _selected_booster := &""
 var _use_buttons: Dictionary = {}
-var _buy_buttons: Dictionary = {}
+var _known_tips: Dictionary = {}
+var _booster_tip := ""
+var _tip_left := 0.0
 var _appearing: Dictionary = {}
 var _hammered := -1
 var _restart_button: Button
@@ -65,6 +69,8 @@ var _origin := Vector2.ZERO
 var _stage_scale := 1.0
 var _double_offer := false
 var _layout := Control.new()
+var _ring_surface := RingSurface.new()
+var _board_overlay := Node2D.new()
 var _king := KingActor.new()
 var _juice := BoardJuice.new()
 var _calm_label: Label
@@ -110,6 +116,11 @@ func _ready() -> void:
 	_background.fill_to = Vector2(0.5, 0.0)
 	_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_layout)
+	_ring_surface.position = BOARD.position
+	_ring_surface.size = BOARD.size
+	_layout.add_child(_ring_surface)
+	_layout.add_child(_board_overlay)
+	_board_overlay.draw.connect(_draw_board_overlay)
 	_back_button = _add_button("FLOW_MAP", Rect2(36, 31, 202, 108), _go_back)
 	_restart_button = _add_button("PUZZLE_RESTART", Rect2(482, 31, 202, 108), _restart)
 	_add_label(tr("PUZZLE_TITLE"), Rect2(38, 148, 644, 76), 44, CREAM)
@@ -140,17 +151,19 @@ func _ready() -> void:
 	_continue_coins = _add_button("", Rect2(135, 719, 450, 98), _claim_continue.bind(false))
 	_continue_coins.text = tr("CONTINUE_COINS") % Economy.CONTINUE_COST
 	_continue_ad = _add_button("CONTINUE_AD", Rect2(135, 827, 450, 98), _claim_continue.bind(true))
-	_booster_ad = _add_button("", Rect2(534, 1062, 150, 198), _claim_booster_ad)
-	_booster_ad.add_theme_font_size_override("font_size", 24)
+	_booster_ad = _add_button("", Rect2(164, 1198, 392, 72), _claim_booster_ad)
+	_booster_ad.add_theme_font_size_override("font_size", 22)
 	_booster_ad.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for index in Save.BOOSTERS.size():
 		var kind: StringName = Save.BOOSTERS[index]
-		var x := 36.0 + index * 220.0
-		var use := _add_button("", Rect2(x, 1062, 208, 96), _select_booster.bind(kind))
+		var use := BoosterButton.new()
+		use.kind = kind
+		use.position = Vector2(36 + index * 220, 1062)
+		use.custom_minimum_size = Vector2(208, 128)
+		use.pressed.connect(_press_booster.bind(kind))
+		Flow.style_button(use)
+		_layout.add_child(use)
 		_use_buttons[kind] = use
-		var buy := _add_button("", Rect2(x, 1164, 208, 96), _buy_booster.bind(kind))
-		buy.text = tr("BOOST_PRICE") % Economy.BOOSTER_COSTS[kind]
-		_buy_buttons[kind] = buy
 
 	_king.scale = Vector2.ONE * (210.0 / KingActor.CANVAS.x)
 	_king.position = Vector2(255, 226) + KingActor.SEAT * _king.scale.x
@@ -177,6 +190,7 @@ func _ready() -> void:
 	var max_level := _levels.size() if Flow.qa_enabled() else Economy.unlocked_level()
 	_level_index = clampi(requested, 1, max_level) - 1
 	_start_level()
+	Audio.select_music(&"level")
 
 
 func _place_layout() -> void:
@@ -260,6 +274,7 @@ func _start_level() -> void:
 	_selected_booster = &""
 	_message = ""
 	_rewards.clear()
+	_tip_left = 0.0
 	_win_bonus = Economy.WinBonus.new()
 	_result_saved = false
 	_attempt.result_exit_claimed = false
@@ -373,19 +388,20 @@ func _ad_booster() -> StringName:
 	return lowest
 
 
-func _buy_booster(booster: StringName) -> void:
+func _press_booster(booster: StringName) -> void:
 	if _busy or _pointer != NO_POINTER or _puzzle.status != Puzzle.Status.PLAYING:
 		return
-	_set_busy(true)
-	var bought := await Economy.buy_booster(booster)
-	_message = "" if bought else tr("FLOW_SAVE_FAILED")
-	_set_busy(false)
-
-
-func _select_booster(booster: StringName) -> void:
-	if _busy or _pointer != NO_POINTER or _puzzle.status != Puzzle.Status.PLAYING or Economy.stock(booster, _level_index + 1) == 0:
-		return
-	if booster == &"rewind":
+	if not _known_tips.has(booster):
+		_known_tips[booster] = true
+		_booster_tip = tr("BOOST_TIP_" + String(booster).to_upper())
+		_tip_left = 2.4
+	if Economy.stock(booster, _level_index + 1) == 0:
+		_set_busy(true)
+		var bought := await Economy.buy_booster(booster)
+		_selected_booster = &""
+		_message = "" if bought else tr("FLOW_SAVE_FAILED")
+		_set_busy(false)
+	elif booster == &"rewind":
 		await _use_booster(booster)
 	else:
 		_selected_booster = &"" if _selected_booster == booster else booster
@@ -516,7 +532,7 @@ func _refresh_interface() -> void:
 	_tier_label.visible = won and _celebration_tier > 0
 	_tier_label.position.y = 882 if treasure > 0 else 805
 	if _tier_label.visible:
-		_tier_label.text = tr("JUICE_TIER") % _celebration_tier
+		_tier_label.text = tr("JUICE_TIER_%d" % _celebration_tier)
 	if result:
 		if _result_saved:
 			_result_button.text = tr(("LEVEL_NEXT" if _level_index + 1 < _levels.size() else "FLOW_MAP") if won else "LEVEL_RETRY")
@@ -525,36 +541,27 @@ func _refresh_interface() -> void:
 	_detail.visible = not result
 	_detail.text = tr("PUZZLE_TURN")
 	var hint := _message
-	if hint.is_empty() and _selected_booster != &"":
+	if not result and _tip_left > 0.0:
+		hint = _booster_tip
+	elif hint.is_empty() and _selected_booster != &"":
 		hint = tr("BOOST_SELECT")
 	elif hint.is_empty() and not result:
 		hint = tr("PUZZLE_GEARS") if has_gears else (tr("PUZZLE_TUTORIAL") if _level_index < 5 else "")
 	_hint.text = hint
 	_hint.position.y = 990 if result else 1006
 	var show_ad := not result and Ads.supports_rewarded() and Economy.can_claim_booster_ad(_level_index + 1)
-	var button_width := 154.0 if show_ad else 208.0
-	for index in Save.BOOSTERS.size():
-		var booster: StringName = Save.BOOSTERS[index]
-		var use: Button = _use_buttons[booster]
-		var buy: Button = _buy_buttons[booster]
-		var x := 36.0 + index * (button_width + 12.0)
-		for button: Button in [use, buy]:
-			button.position.x = x
-			button.custom_minimum_size.x = button_width
-			button.size.x = button_width
-			button.add_theme_font_size_override("font_size", 22 if show_ad else 25)
-			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for booster: StringName in Save.BOOSTERS:
+		var use: BoosterButton = _use_buttons[booster]
 		var available := Economy.stock(booster, _level_index + 1)
-		use.text = "%s  ×%d" % [tr(BOOSTER_NAMES[booster]), available]
+		var price: int = Economy.BOOSTER_COSTS[booster]
 		var selected := _selected_booster == booster
 		if selected != use.get_meta(&"selected", false):
 			use.set_meta(&"selected", selected)
 			Flow.style_button(use, selected)
-			use.add_theme_font_size_override("font_size", 22 if show_ad else 25)
 		use.visible = not result
-		use.disabled = _busy or not playing or available == 0
-		buy.visible = not result
-		buy.disabled = _busy or not playing or Economy.balance() < Economy.BOOSTER_COSTS[booster]
+		use.disabled = _busy or not playing or (available == 0 and Economy.balance() < price)
+		use.tooltip_text = tr("BOOST_TIP_" + String(booster).to_upper())
+		use.configure(tr(BOOSTER_NAMES[booster]), available, tr("BOOST_BUY_ONE") % price)
 	_booster_ad.visible = show_ad
 	_booster_ad.text = tr("BOOST_AD") % tr(BOOSTER_NAMES[_ad_booster()])
 	_booster_ad.disabled = _busy or not playing
@@ -588,7 +595,7 @@ func _pop_wave() -> void:
 		_juice.pop_ring(BOARD.position + ring.center, ring.radius, start, TAU - gap.y)
 		_combo_count += 1
 	Audio.play_effect(&"ring_pop")
-	Settings.vibrate_tick()
+	Settings.vibrate(&"pop")
 	_king.on_pop(_combo_count, previous)
 	if _combo_count >= 2:
 		_juice.show_combo(_combo_count)
@@ -617,6 +624,7 @@ func _present_outcome() -> void:
 
 
 func _start_celebration() -> void:
+	Settings.vibrate(&"win")
 	_waiting_for_combo = false
 	_king.react(JuiceRules.win_pose(_celebration_tier))
 	_juice.cheer(_celebration_tier)
@@ -688,6 +696,10 @@ func _tick_preview(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _tip_left > 0.0:
+		_tip_left = maxf(0.0, _tip_left - delta)
+		if _tip_left == 0.0:
+			_refresh_interface()
 	if not _puzzle:
 		Audio.set_scrape(0.0)
 		return
@@ -713,6 +725,7 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	Audio.select_music(&"menu")
 	Audio.set_scrape(0.0)
 	Ads.set_gameplay_active(false, false)
 
@@ -911,36 +924,24 @@ func _draw() -> void:
 			draw_dashed_line(first, second, Color("#bd8f65"), 3.0, 9.0, true, true)
 			_draw_gear(first)
 			_draw_gear(second)
-	for ring_id in _puzzle.remaining:
-		_draw_ring(ring_id)
-	_draw_overlaps()
-	for ring_id in _puzzle.pending:
-		_draw_sparkle(_puzzle.rings[ring_id])
+	_ring_surface.paint(_puzzle, _shown, _ring_color)
+	_board_overlay.queue_redraw()
 
-	draw_set_transform(_layout.position, 0.0, _layout.scale)
+
+func _draw_board_overlay() -> void:
+	if not _puzzle:
+		return
+	for ring_id in _puzzle.pending:
+		var ring := _puzzle.rings[ring_id]
+		var progress := 1.0 - _pop_left / _pop_duration()
+		_draw_sparkle(ring, progress)
+		if ring_id == _hammered:
+			for fragment in 8:
+				var angle := TAU * fragment / 8.0
+				_overlay_diamond(BOARD.position + ring.center + Vector2.from_angle(angle) * (ring.radius + 25.0 * progress),
+						6.0 + progress * 9.0, Color(GOLD, clampf(1.0 - progress, 0.0, 1.0)))
 	if _is_result():
 		_draw_result()
-
-
-func _draw_ring(ring_id: int) -> void:
-	var ring := _puzzle.rings[ring_id]
-	var gap := ring.gaps[0]
-	var gap_start := gap.x + _shown[ring_id] * Puzzle.STEP_ANGLE
-	var from := gap_start + gap.y
-	var to := gap_start + TAU
-	var color := _ring_color(ring_id)
-	if ring_id == _hammered:
-		var progress := clampf(1.0 - _pop_left / _pop_duration(), 0.0, 1.0)
-		for fragment in 8:
-			var angle := TAU * fragment / 8.0
-			_diamond(ring.center + Vector2.from_angle(angle) * (ring.radius + 25.0 * progress),
-					6.0 * (1.0 - progress), Color(GOLD, 0.55 * (1.0 - progress)))
-	_draw_ring_band(ring, from, to, color, 100)
-	for angle: float in [from, to]:
-		var tip := ring.center + Vector2.from_angle(angle) * ring.radius
-		draw_circle(tip, 17.0, INK, true, -1, true)
-		draw_circle(tip, 13.0, color.lightened(0.22), true, -1, true)
-		draw_circle(tip, 4.0, color.darkened(0.5), true, -1, true)
 
 
 func _ring_color(ring_id: int) -> Color:
@@ -953,43 +954,18 @@ func _ring_color(ring_id: int) -> Color:
 	return color
 
 
-func _draw_ring_band(ring: Puzzle.Ring, from: float, to: float, color: Color, points: int) -> void:
-	draw_arc(ring.center, ring.radius, from, to, points, INK, 34.0, true)
-	draw_arc(ring.center, ring.radius, from, to, points, color.darkened(0.22), 27.0, true)
-	draw_arc(ring.center, ring.radius + 3, from, to, points, color, 16.0, true)
-	draw_arc(ring.center, ring.radius + 8, from, to, points, color.lightened(0.42), 3.0, true)
-
-
-func _draw_overlaps() -> void:
-	# Alternate which ring sits on top at the two crossings.
-	for first in _puzzle.remaining:
-		for second in _puzzle.remaining:
-			if first >= second:
-				continue
-			var points := Puzzle.crossing_points(_puzzle.rings[first], _puzzle.rings[second])
-			for index in points.size():
-				var ring_id := first if index == 0 else second
-				var ring := _puzzle.rings[ring_id]
-				var angle := (points[index] - ring.center).angle()
-				if not _covers_shown(ring_id, angle - 0.22) and not _covers_shown(ring_id, angle + 0.22):
-					_draw_ring_band(ring, angle - 0.22, angle + 0.22, _ring_color(ring_id), 10)
-
-
-func _covers_shown(ring_id: int, angle: float) -> bool:
-	var ring := _puzzle.rings[ring_id]
-	for gap in ring.gaps:
-		var middle := gap.x + gap.y / 2.0 + _shown[ring_id] * Puzzle.STEP_ANGLE
-		if absf(angle_difference(middle, angle)) <= gap.y / 2.0:
-			return true
-	return false
-
-
-func _draw_sparkle(ring: Puzzle.Ring) -> void:
-	var progress := 1.0 - _pop_left / _pop_duration()
+func _draw_sparkle(ring: Puzzle.Ring, progress: float) -> void:
 	var glow := Color(GOLD, 0.18 + progress * 0.30)
 	for angle in [-1.9, 0.2, 2.25]:
 		var distance := ring.radius + 18.0 + progress * 12.0
-		_diamond(ring.center + Vector2.from_angle(angle) * distance, 6.0 + progress * 9.0, glow)
+		_overlay_diamond(BOARD.position + ring.center + Vector2.from_angle(angle) * distance, 6.0 + progress * 9.0, glow)
+
+
+func _overlay_diamond(center: Vector2, radius: float, color: Color) -> void:
+	_board_overlay.draw_colored_polygon(PackedVector2Array([
+		center + Vector2.UP * radius, center + Vector2.RIGHT * radius,
+		center + Vector2.DOWN * radius, center + Vector2.LEFT * radius,
+	]), color)
 
 
 func _draw_gear(center: Vector2) -> void:
@@ -1002,22 +978,22 @@ func _draw_gear(center: Vector2) -> void:
 
 func _draw_result() -> void:
 	var won := _puzzle.status == Puzzle.Status.WON
-	draw_rect(BOARD, Color(0.09, 0.07, 0.16, 0.68))
-	_panel(Rect2(102, 493, 516, 444), Color("#30213d"), GOLD if won else Color("#c88c9a"), 26)
+	_board_overlay.draw_rect(BOARD, Color(0.09, 0.07, 0.16, 0.68))
+	_panel(Rect2(102, 493, 516, 444), Color("#30213d"), GOLD if won else Color("#c88c9a"), 26, _board_overlay)
 	var center := Vector2(360, 553)
 	var lock_color := GOLD if won else Color("#de9eab")
-	draw_arc(center + Vector2(0, -12), 20, PI - 0.38, TAU + (-0.28 if won else 0.38), 32, lock_color, 6.0, true)
-	_panel(Rect2(center + Vector2(-26, -6), Vector2(52, 40)), lock_color, lock_color, 8)
-	_diamond(center + Vector2(0, 12), 6.0, INK)
+	_board_overlay.draw_arc(center + Vector2(0, -12), 20, PI - 0.38, TAU + (-0.28 if won else 0.38), 32, lock_color, 6.0, true)
+	_panel(Rect2(center + Vector2(-26, -6), Vector2(52, 40)), lock_color, lock_color, 8, _board_overlay)
+	_overlay_diamond(center + Vector2(0, 12), 6.0, INK)
 
 
-func _panel(rect: Rect2, fill: Color, border: Color, radius: int) -> void:
+func _panel(rect: Rect2, fill: Color, border: Color, radius: int, target: CanvasItem = null) -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = border
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(radius)
-	draw_style_box(style, rect)
+	(target if target != null else self).draw_style_box(style, rect)
 
 
 func _diamond(center: Vector2, radius: float, color: Color) -> void:

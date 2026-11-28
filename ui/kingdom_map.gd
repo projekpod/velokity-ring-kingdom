@@ -1,10 +1,19 @@
 extends "res://ui/flow_screen.gd"
 
+const MapScroll := preload("res://ui/map_scroll.gd")
 const Catalog := preload("res://scripts/rings/level_catalog.gd")
 const CHAPTER_SIZE := 20
 const MAP_VIEW := Rect2(44, 278, 632, 844)
 
-var _scroll := ScrollContainer.new()
+const NO_POINTER := -2
+const MOUSE := -1
+
+var _map_view := Control.new()
+var _scroll := MapScroll.new()
+var _levels: Array[Button] = []
+var _pointer := NO_POINTER
+var _last_move := 0
+var _tap_candidate: Button
 var _path := PathBoard.new()
 
 
@@ -49,20 +58,19 @@ func _ready() -> void:
 	var task_ready := Economy.castle_task_ready()
 	if task_ready:
 		_add_task_notification(castle)
-	_scroll.position = MAP_VIEW.position
-	_scroll.size = MAP_VIEW.size
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	_scroll.scroll_deadzone = 12
-	content.add_child(_scroll)
-	_scroll.add_child(_path)
+	_map_view.position = MAP_VIEW.position
+	_map_view.size = MAP_VIEW.size
+	_map_view.clip_contents = true
+	_map_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(_map_view)
+	_map_view.add_child(_path)
 
 	var levels := Catalog.load_levels()
 	if levels.is_empty():
 		label(tr("LEVEL_UNAVAILABLE"), Rect2(44, 435, 632, 60))
 		return
 	var latest := mini(Economy.unlocked_level(), levels.size())
-	_path.custom_minimum_size = Vector2(632, PathBoard.point(levels.size() - 1).y + 124.0)
+	_path.size = Vector2(632, PathBoard.point(levels.size() - 1).y + 124.0)
 	for index in levels.size():
 		var center := PathBoard.point(index)
 		_path.points.append(center)
@@ -71,6 +79,8 @@ func _ready() -> void:
 		var level := index + 1
 		var node := button(str(level), Rect2(center - Vector2(56, 56), Vector2(112, 112)), _open_level.bind(level))
 		node.reparent(_path, false)
+		node.focus_entered.connect(_reveal_level.bind(node))
+		_levels.append(node)
 		node.disabled = level > latest
 		style_button(node, level == latest)
 		var best := Economy.best_moves(level)
@@ -82,16 +92,101 @@ func _ready() -> void:
 		node.accessibility_name = "%s %s" % [tr("LEVEL_NUMBER") % level, node.tooltip_text]
 
 	await get_tree().process_frame
-	_scroll.scroll_vertical = maxi(0, roundi(PathBoard.point(latest - 1).y - MAP_VIEW.size.y * 0.5))
+	_scroll.limit = maxf(0.0, _path.size.y - MAP_VIEW.size.y)
+	_scroll.jump(PathBoard.point(latest - 1).y - MAP_VIEW.size.y * 0.5)
+	_apply_scroll()
 	qa_screen("map")
 	if qa_enabled():
 		var html: JavaScriptObject = JavaScriptBridge.get_interface("document").documentElement
 		html.setAttribute("data-velokity-qa-castle-ready", str(task_ready))
 		html.setAttribute("data-velokity-qa-unlocked", str(latest))
-		html.setAttribute("data-velokity-qa-scroll", str(_scroll.scroll_vertical))
 		var requested: Variant = JavaScriptBridge.eval('new URLSearchParams(location.search).get("qa_level")', true)
 		if requested is String and requested.is_valid_int() and int(requested) in range(1, levels.size() + 1):
 			_open_level(int(requested))
+
+
+func _input(event: InputEvent) -> void:
+	if _levels.is_empty():
+		return
+	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		var point := _to_map(event.position)
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_pointer_event(MOUSE, point, event.pressed, event.canceled)
+		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] \
+				and Rect2(Vector2.ZERO, _map_view.size).has_point(point):
+			var direction := -1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
+			_scroll.wheel(direction * event.factor)
+			_apply_scroll()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _pointer == MOUSE:
+		_move_pointer(_to_map(event.position))
+	elif event is InputEventScreenTouch:
+		_pointer_event(event.index, _to_map(event.position), event.pressed, event.canceled)
+	elif event is InputEventScreenDrag and _pointer == event.index:
+		_move_pointer(_to_map(event.position))
+
+
+func _to_map(point: Vector2) -> Vector2:
+	return _map_view.get_global_transform_with_canvas().affine_inverse() * point
+
+
+func _pointer_event(pointer: int, point: Vector2, pressed: bool, canceled: bool) -> void:
+	var inside := Rect2(Vector2.ZERO, _map_view.size).has_point(point)
+	if pressed:
+		if _pointer != NO_POINTER or not inside:
+			return
+		_pointer = pointer
+		_last_move = Time.get_ticks_usec()
+		_scroll.begin(point)
+		_tap_candidate = _level_at(point)
+		get_viewport().set_input_as_handled()
+	elif _pointer == pointer:
+		get_viewport().set_input_as_handled()
+		_pointer = NO_POINTER
+		var tap := _scroll.finish(point, (Time.get_ticks_usec() - _last_move) / 1_000_000.0)
+		var candidate := _tap_candidate
+		_tap_candidate = null
+		if canceled:
+			_scroll.velocity = 0.0
+		elif tap and inside and candidate != null and candidate == _level_at(point):
+			candidate.pressed.emit()
+
+
+func _move_pointer(point: Vector2) -> void:
+	var now := Time.get_ticks_usec()
+	_scroll.move(point, (now - _last_move) / 1_000_000.0)
+	_last_move = now
+	_apply_scroll()
+	get_viewport().set_input_as_handled()
+
+
+func _level_at(point: Vector2) -> Button:
+	var on_path := point - _path.position
+	for level in _levels:
+		if not level.disabled and level.get_rect().has_point(on_path):
+			return level
+	return null
+
+
+func _process(delta: float) -> void:
+	if _pointer == NO_POINTER and not is_zero_approx(_scroll.velocity):
+		_scroll.coast(delta)
+		_apply_scroll()
+
+
+func _reveal_level(level: Button) -> void:
+	if level.position.y < _scroll.offset:
+		_scroll.jump(level.position.y)
+	elif (level.position.y + level.size.y) > _scroll.offset + _map_view.size.y:
+		_scroll.jump((level.position.y + level.size.y) - _map_view.size.y)
+	_apply_scroll()
+
+
+func _apply_scroll() -> void:
+	_path.position.y = -_scroll.offset
+	if qa_enabled():
+		var html: JavaScriptObject = JavaScriptBridge.get_interface("document").documentElement
+		html.setAttribute("data-velokity-qa-scroll", str(roundi(_scroll.offset)))
 
 
 func _add_task_notification(castle: Button) -> void:

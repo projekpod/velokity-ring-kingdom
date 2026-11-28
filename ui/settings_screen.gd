@@ -11,6 +11,7 @@ var _heading: Label
 var _status: Label
 var _fields := {}
 var _names := {}
+var _descriptions := {}
 var _saving := false
 var _return_path: String
 
@@ -27,6 +28,11 @@ func _ready() -> void:
 		var top := 259.0 + index * 117.0
 		_names[key] = label("", Rect2(62, top, 322, 108), 25)
 		_names[key].horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if key in ["vibration", "calm_mode"]:
+			_names[key].size.y = 70
+			var help := label("", Rect2(62, top + 60, 326, 43), 17, MUTED)
+			help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			_descriptions[key] = help
 		if key.ends_with("_volume"):
 			var slider := HSlider.new()
 			slider.max_value = 100
@@ -51,6 +57,8 @@ func _refresh() -> void:
 		var key: String = row[0]
 		var value: Variant = Settings.get_value(key)
 		_names[key].text = tr(row[1])
+		if _descriptions.has(key):
+			_descriptions[key].text = tr(row[1] + "_HELP")
 		var field: Control = _fields[key]
 		field.accessibility_name = _names[key].text
 		if field is Slider:
@@ -84,6 +92,8 @@ func _set_value(key: String, value: Variant) -> void:
 	_saving = true
 	var saved := await Settings.set_value(key, value)
 	_saving = false
+	if saved and key == "vibration" and value == true:
+		Settings.vibrate(&"preview")
 	_status.text = "" if saved else tr("FLOW_SAVE_FAILED")
 	_refresh()
 

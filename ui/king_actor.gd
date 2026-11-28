@@ -3,6 +3,13 @@ extends Node2D
 signal tapped
 signal pose_changed(pose: StringName)
 
+const FurRamp := preload("res://scripts/shop/fur_ramp.gd")
+const INNER_EARS := {
+	&"celebrate": Vector4(0.354, 0.137, 0.593, 0.103),
+	&"sad": Vector4(0.422, 0.15, 0.660, 0.155),
+	&"sleepy": Vector4(0.522, 0.144, 0.735, 0.260),
+	&"panic": Vector4(0.354, 0.19, 0.601, 0.153),
+}
 const Wardrobe := preload("res://scripts/shop/wardrobe.gd")
 const RECOLOR := preload("res://ui/king_recolor.gdshader")
 const RAISED_PADS := {
@@ -63,6 +70,7 @@ func _ready() -> void:
 	_hit.pressed.connect(_on_tap)
 	add_child(_hit)
 	_recolor.shader = RECOLOR
+	_recolor.set_shader_parameter("white_threshold", Vector2(FurRamp.WHITE_VALUE, FurRamp.WHITE_SATURATION))
 	_events.settings_changed.connect(_read_calm)
 	_events.cosmetics_changed.connect(_read_outfit)
 	_save.startup_finished.connect(_read_outfit)
@@ -145,9 +153,13 @@ func _apply_outfit(outfit: Dictionary) -> void:
 		var active: bool = not row.is_empty() and row[1] > 0
 		var tint: Color = row[2] if active else Color.TRANSPARENT
 		_tints[slot] = tint
-		_recolor.set_shader_parameter(slot + "_tint", tint)
+		if slot != "fur":
+			_recolor.set_shader_parameter(slot + "_tint", tint)
 		if active and Wardrobe.has_aura(slot, id):
 			_auras[slot] = tint
+	var ramp := FurRamp.texture(outfit.get("fur", ""))
+	_recolor.set_shader_parameter("fur_enabled", ramp != null)
+	_recolor.set_shader_parameter("fur_ramp", ramp)
 	_sprite.material = _recolor if not outfit.is_empty() else null
 	queue_redraw()
 
@@ -164,6 +176,7 @@ func _set_pose(next: StringName) -> void:
 	_sprite.texture = _art.get(pose)
 	_recolor.set_shader_parameter("crown_bottom", 0.27 if pose == &"sleepy" else 0.19)
 	_recolor.set_shader_parameter("raised_pads", RAISED_PADS.get(pose, Vector4(-1, -1, -1, -1)))
+	_recolor.set_shader_parameter("inner_ears", INNER_EARS.get(pose, Vector4(0.353, 0.160, 0.593, 0.118)))
 	pose_changed.emit(next)
 	queue_redraw()
 

@@ -58,7 +58,6 @@ BOOST_AD_FAILED,No reward was granted.,Hadiah belum diberikan.
 STREAK_LEVEL,Streak %d/3,Streak %d/3
 KING_TAP,Tap King Velokity,Ketuk Raja Velokity
 JUICE_COMBO,Combo x%d,Kombo x%d
-JUICE_TIER,Celebration %d/4,Perayaan %d/4
 JUICE_SKIP,Skip celebration,Lewati perayaan
 JUICE_CALM,Calm Mode,Mode Tenang
 CASTLE_TITLE,Castle,Istana
@@ -130,3 +129,13 @@ COSMETIC_CREAM,Cream,Cream
 COSMETIC_SMOKY_BLACK,Smoky Black,Smoky Black
 COSMETIC_LILAC,Lilac,Lilac
 COSMETIC_GOLDEN_SHADED,Golden Shaded,Golden Shaded
+BOOST_BUY_ONE,+1 · %d coins,+1 · %d koin
+BOOST_TIP_REWIND,Undo 1 move.,Batalkan 1 langkah.
+BOOST_TIP_KEY,Free 1 ring without a move.,Buka 1 ring tanpa langkah.
+BOOST_TIP_HAMMER,Break 1 ring.,Hancurkan 1 ring.
+JUICE_TIER_1,Good,Bagus
+JUICE_TIER_2,Great,Hebat
+JUICE_TIER_3,Perfect,Sempurna
+JUICE_TIER_4,Royal!,Agung!
+SETTINGS_VIBRATION_HELP,Feel turns and wins.,Rasakan putaran dan kemenangan.
+SETTINGS_CALM_HELP,Less motion and no vibration.,Animasi lebih ringan tanpa getar.

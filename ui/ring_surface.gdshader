@@ -1,0 +1,96 @@
+shader_type canvas_item;
+render_mode unshaded;
+
+const int MAX_RINGS = 5;
+const float TUBE = 17.0;
+uniform int ring_count = 0;
+uniform vec2 board_size;
+uniform vec4 rings[MAX_RINGS];
+uniform vec4 enamel[MAX_RINGS] : source_color;
+uniform vec4 gaps[10];
+uniform vec4 crossings[10];
+
+// Find the nearest point on the solid centerline. Each cap starts inside the
+// solid arc so its rounded tip stops at the edge of the original gap.
+vec2 from_centerline(int index, vec2 point, float distance_to_center) {
+	vec4 ring = rings[index];
+	vec2 direction = point / max(distance_to_center, 0.001);
+	for (int slot = 0; slot < 2; slot++) {
+		if (float(slot) >= ring.w) { break; }
+		vec4 gap = gaps[index * 2 + slot];
+		if (dot(direction, gap.xy) > gap.z) {
+			vec2 tangent = vec2(-gap.y, gap.x);
+			float side = dot(direction, tangent) >= 0.0 ? 1.0 : -1.0;
+			vec2 cap = gap.xy * gap.z + tangent * gap.w * side;
+			return point - cap * ring.z;
+		}
+	}
+	return direction * (distance_to_center - ring.z);
+}
+
+vec3 paint(vec3 color, vec2 offset) {
+	vec2 surface = offset / TUBE;
+	vec3 normal = vec3(surface, sqrt(max(0.0, 1.0 - dot(surface, surface))));
+	vec3 light = vec3(-0.42, -0.48, 0.77);
+	float diffuse = max(0.0, dot(normal, light));
+	float gloss = pow(max(0.0, dot(normal, vec3(-0.224, -0.256, 0.94))), 19.0);
+	float rim = smoothstep(0.80, 1.0, length(surface));
+	vec3 metal = color * (0.39 + 0.56 * diffuse) + mix(vec3(0.95, 0.89, 0.80), color, 0.25) * gloss * 0.34;
+	return mix(metal, color * 0.19 + vec3(0.025, 0.016, 0.023), rim * 0.86);
+}
+
+void fragment() {
+	vec2 point = UV * board_size;
+	vec4 layers[MAX_RINGS];
+	int depths[MAX_RINGS];
+	float shadow = 0.0;
+	for (int index = 0; index < MAX_RINGS; index++) {
+		layers[index] = vec4(0.0);
+		depths[index] = 0;
+		if (index >= ring_count) { continue; }
+		vec2 local = point - rings[index].xy;
+		float distance_to_center = length(local);
+		if (abs(distance_to_center - rings[index].z) < TUBE + 1.5) {
+			vec2 offset = from_centerline(index, local, distance_to_center);
+			float edge = length(offset) - TUBE;
+			layers[index] = vec4(paint(enamel[index].rgb, offset),
+				(1.0 - smoothstep(-0.65, 0.85, edge)) * enamel[index].a);
+		}
+		vec2 shadow_point = local - vec2(3.0, 8.0);
+		float shadow_distance = length(shadow_point);
+		if (abs(shadow_distance - rings[index].z) < TUBE + 12.0) {
+			float blurred_edge = length(from_centerline(index, shadow_point, shadow_distance)) - TUBE;
+			shadow += (1.0 - smoothstep(-7.0, 12.0, blurred_edge)) * 0.45 * enamel[index].a;
+		}
+	}
+
+	// The existing crossing convention gives the first ring the first
+	// crossing and the second ring the other. Only shared pixels are sorted.
+	for (int first = 0; first < MAX_RINGS - 1; first++) {
+		if (layers[first].a <= 0.0) { continue; }
+		for (int second = first + 1; second < MAX_RINGS; second++) {
+			if (layers[second].a <= 0.0) { continue; }
+			int pair = first * (2 * MAX_RINGS - first - 1) / 2 + second - first - 1;
+			vec4 cross_at = crossings[pair];
+			vec2 left = point - cross_at.xy;
+			vec2 right = point - cross_at.zw;
+			if (dot(left, left) < dot(right, right)) {
+				depths[first]++;
+			} else {
+				depths[second]++;
+			}
+		}
+	}
+	vec4 composed = vec4(vec3(0.04, 0.027, 0.055) * min(shadow, 0.64), min(shadow, 0.64));
+	for (int depth = 0; depth < MAX_RINGS; depth++) {
+		if (depth >= ring_count) { break; }
+		for (int index = 0; index < MAX_RINGS; index++) {
+			if (index >= ring_count) { break; }
+			if (depths[index] == depth) {
+				vec4 layer = layers[index];
+				composed = vec4(layer.rgb * layer.a, layer.a) + composed * (1.0 - layer.a);
+			}
+		}
+	}
+	COLOR = vec4(composed.rgb / max(composed.a, 0.0001), composed.a);
+}

@@ -4,6 +4,7 @@ const EFFECTS := &"SFX"
 const MUSIC := &"Music"
 const CUES := [&"coin", &"button", &"ring_turn", &"ring_tick", &"ring_pop", &"ring_combo",
 	&"win_1", &"win_2", &"win_3", &"win_4", &"level_loss", &"king_mrrp"]
+const MUSIC_FADE := 1.0
 const SCRAPE_FADE := 10.0  # level units per second
 
 @onready var _settings := get_node("/root/Settings")
@@ -13,9 +14,23 @@ var _input_received := false
 var _scrape := AudioStreamPlayer.new()
 var _scrape_level := 0.0
 var _scrape_target := 0.0
+var _music_players: Dictionary = {}
+var _music_requested := &"menu"
+var _music_fade: Tween
+var _music_destination := &""
 
 
 func _ready() -> void:
+	for theme: StringName in [&"menu", &"level"]:
+		var music_player := AudioStreamPlayer.new()
+		music_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		music_player.bus = MUSIC
+		music_player.stream = load("res://audio/music_%s.wav" % theme)
+		music_player.volume_linear = 0.0
+		add_child(music_player)
+		_music_players[theme] = music_player
+	if not OS.has_feature("web"):
+		_start_music_transition()
 	for effect: StringName in CUES:
 		var player := AudioStreamPlayer.new()
 		# Web sample playback bypasses mixer effects, including the Master limiter.
@@ -44,7 +59,36 @@ func _input(event: InputEvent) -> void:
 	elif not (event is InputEventScreenTouch or event is InputEventKey or event is InputEventJoypadButton):
 		return
 	_input_received = true
+	_start_music_transition()
 	set_process_input(false)
+
+
+func select_music(theme: StringName) -> void:
+	_music_requested = theme
+	if _input_received or not OS.has_feature("web"):
+		_start_music_transition()
+
+
+func _start_music_transition() -> void:
+	if DisplayServer.get_name() == "headless" or _music_destination == _music_requested:
+		return
+	_music_destination = _music_requested
+	if _music_fade != null and _music_fade.is_valid():
+		_music_fade.kill()
+	var next: AudioStreamPlayer = _music_players[_music_destination]
+	if not next.playing:
+		next.play()
+	_music_fade = create_tween().set_parallel()
+	for theme in _music_players:
+		var player: AudioStreamPlayer = _music_players[theme]
+		_music_fade.tween_property(player, "volume_linear", 1.0 if player == next else 0.0, MUSIC_FADE)
+	_music_fade.finished.connect(_stop_faded_music)
+
+
+func _stop_faded_music() -> void:
+	for theme in _music_players:
+		if theme != _music_destination:
+			_music_players[theme].stop()
 
 
 func play_effect(effect: StringName, pitch := 1.0) -> void:

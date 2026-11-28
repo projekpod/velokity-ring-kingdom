@@ -2,11 +2,13 @@
 
 ## State
 
-T07 on `codex/t07-shop` adds the Shop to the map. The three tabs preview, buy, equip, and remove five capes, five crowns, and five fur colors each. The shared King actor applies a selective shader to the supplied sprites on the title, level, and Castle screens. The premium piece in each tab has an aura that stays still in Calm Mode.
+T07b on `codex/t07b-playtest-fixes` renders each ring as a continuous shaded tube with rounded caps and soft shadows. Crossing pixels are composited in alternating over-under order from the same tube surface. The ring rules and spring input stay in the existing puzzle and motion code.
 
-Rewarded wins can double their base coins once. Album page bonuses keep their fixed amount. Free Coins pays 25 coins up to five times each local date. Web uses the browser's local date and waits for Bridge to report the reward. Gameplay banners use the measured CSS height to fit the stage above the bottom ad. They stay hidden under 600 CSS pixels, in portrait, and with No Ads entitlement. No Ads also disables interstitials. The Coin Pack and No Ads purchase interface returns unavailable. The Shop shows Trakteer only in permitted direct web or itch.io contexts.
+The booster bar uses one button per booster. A stocked button shows its icon, name, and badge. A depleted button buys one at the displayed price. The first tap shows the booster description. The map accepts mouse and touch drags across level buttons, retains taps below 12 pixels, and supports inertia and the wheel.
 
-Save v4 preserves the Castle, Album, and earlier progress and adds ownership, equipped slots, local Free Coins quota, and the No Ads entitlement flag. T07 uses the existing art files.
+The procedural menu and level music loops run for 64 and 72 seconds, peak at −16 dBFS, and crossfade for one second. The Music bus honors the Settings controls and pauses with the scene tree. Gameplay vibration uses 25 ms for ticks, 40 ms for pops, and a 60/40/60 ms win pattern. Enabling Vibration plays a 60 ms preview. Calm Mode suppresses gameplay haptics.
+
+Fur preview and equipped outfits use luminance ramps. The shader protects bright white trim and irises and colors paw pads and inner ears with fur. The four celebrations display Good, Great, Perfect, and Royal! in English and their Indonesian equivalents.
 
 ## Local verification
 
@@ -25,10 +27,10 @@ python3 tools/report_web_size.py build/web
 node .github/qa/capture.mjs http://127.0.0.1:8765/ build/qa-screenshots
 ```
 
-The Godot runner passed 468 checks. The 12 Python tests, 13 Autopilot tests, and all 60 level solver checks passed. The public Web export is 42.94 MB. The browser verifies the shop and rewards with a Bridge fixture alongside gameplay and the Castle and Album flows. Six checked-in T07 screenshots are in `docs/qa/t07/`. See README for browser prerequisites.
+The Godot runner passed 498 checks. The 12 Python tests, 13 Autopilot tests, and solver checks for all 60 levels passed. The Web export is 44.94 MB. The seven T07b PNGs are under `docs/qa/t07b/`. Browser prerequisites are in README.
 
 ## Next steps
 
-1. Define and test the T08 ring variants in the runtime and Python solver.
+1. Implement the T08 ring variants in the runtime and Python solver.
 2. Generate and score the 300 levels across 15 chapters.
 3. Add the new-mechanic tips and verify every level with the solver.

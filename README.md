@@ -32,6 +32,12 @@ Regenerate the deterministic schema-2 catalog with `python3 tools/generate_level
 
 Quality gates uploads both builds and the QA screenshots. After a successful main run, the Pages job deploys the public Web build if GitHub Pages uses GitHub Actions as its source. Autopilot is inactive unless Oz configures `CODEX_AUTOPILOT_TOKEN`.
 
+## Playtest QA
+
+Run `python3 tools/gen_music.py` to regenerate the deterministic menu and level loops. The first Web gesture unlocks audio. The same menu track continues across the title, map, and menus, and the level track crossfades through the Music bus.
+
+The T07b browser checks exercise map dragging over a level and mouse wheel, depleted booster purchases, the vibration preview, and sampled King shader pixels. The captures in `docs/qa/t07b/` include ring details at twice the portrait canvas scale.
+
 ## Shop and ads
 
 The Shop previews cosmetics on the existing King sprites. Purchases cost in-game coins and equipped cosmetics appear on the title, level, and Castle screens. The three premium pieces add aura effects that stay still in Calm Mode.

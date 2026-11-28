@@ -7,6 +7,7 @@
 - Treasure album icons are drawn in code. Until then their layers, the title scenery and treasure placeholders are drawn in code.
 - Ring turn, detent and drag-scrape sounds are procedurally synthesized (metal-pipe friction model) by `tools/gen_ring_audio.py`.
 - Ring pops, combos, result chimes and the king’s vocal cue are procedurally synthesized by `tools/gen_king_audio.py`.
+- Menu and level music loops are procedurally composed and synthesized with Karplus–Strong plucks and layered harmonic pads by `tools/gen_music.py`.
 - Foundation infrastructure and generated button and coin sounds reused with permission from the owner's [Velokity: Space Nonogram](https://github.com/projekpod/velokity-space-nonogram).
 - Playgama Bridge 2.4.4, copyright Playgama. Its license is in [addons/playgama_bridge/LICENSE](../addons/playgama_bridge/LICENSE).
 - Godot Engine and its bundled fonts and third-party libraries are distributed under their respective licenses. The Web export includes Godot's copyright notice.

@@ -1,6 +1,8 @@
 extends Node
 
-const JuiceRules := preload("res://scripts/juice/juice_rules.gd")
+const Haptics := preload("res://scripts/juice/haptics.gd")
+
+var _haptic: Tween
 const SaveSchema := preload("res://scripts/autoload/save.gd")
 
 @onready var _save := get_node("/root/Save")
@@ -58,10 +60,32 @@ func _apply_locale() -> void:
 
 
 func vibrate_tick() -> void:
-	if JuiceRules.permits_vibration(get_value("calm_mode"), get_value("vibration")):
-		Input.vibrate_handheld(12)
+	vibrate(&"tick")
 
 
 func vibrate_for_mistake() -> void:
-	if JuiceRules.permits_vibration(get_value("calm_mode"), get_value("vibration")):
-		Input.vibrate_handheld(45)
+	vibrate(&"mistake")
+
+
+func vibrate(event: StringName) -> void:
+	var pattern := Haptics.pattern(event, get_value("calm_mode"), get_value("vibration"))
+	if pattern.is_empty() or get_tree().paused:
+		return
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("navigator.vibrate?.(%s)" % JSON.stringify(pattern), true)
+		return
+	if _haptic != null and _haptic.is_valid():
+		_haptic.kill()
+	Input.vibrate_handheld(pattern[0])
+	if pattern.size() > 1:
+		_haptic = create_tween()
+		var index := 1
+		while index + 1 < pattern.size():
+			_haptic.tween_interval((pattern[index - 1] + pattern[index]) / 1000.0)
+			_haptic.tween_callback(_native_pulse.bind(pattern[index + 1]))
+			index += 2
+
+
+func _native_pulse(milliseconds: int) -> void:
+	if get_value("vibration") and not get_value("calm_mode"):
+		Input.vibrate_handheld(milliseconds)
