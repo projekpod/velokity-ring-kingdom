@@ -1,7 +1,8 @@
 extends RefCounted
 
 const Puzzle := preload("res://scripts/rings/ring_puzzle.gd")
-const Demo := preload("res://scripts/rings/ring_demo.gd")
+const Catalog := preload("res://scripts/rings/level_catalog.gd")
+const FIXTURE_MOVE_LIMIT := 3
 
 
 static func run(check: Callable) -> void:
@@ -9,6 +10,7 @@ static func run(check: Callable) -> void:
 	_test_gaps(check)
 	_test_gears(check)
 	_test_outcomes(check)
+	_test_catalog(check)
 
 
 static func _test_crossings(check: Callable) -> void:
@@ -60,8 +62,8 @@ static func _test_gears(check: Callable) -> void:
 
 
 static func _test_outcomes(check: Callable) -> void:
-	var puzzle := Demo.create()
-	check.call(puzzle.status == Puzzle.Status.PLAYING and puzzle.pending.is_empty(), "Demo starts with four locked rings")
+	var puzzle := _cascade_fixture()
+	check.call(puzzle.status == Puzzle.Status.PLAYING and puzzle.pending.is_empty(), "Cascade fixture starts with four locked rings")
 	check.call(puzzle.turn(0, 1) and puzzle.pending == [0, 1] and puzzle.remaining.size() == 4,
 			"Free rings share a pending wave before disappearing")
 	check.call(not puzzle.turn(2, 1) and puzzle.moves_left == 2, "Turns are blocked while a wave is pending")
@@ -75,14 +77,14 @@ static func _test_outcomes(check: Callable) -> void:
 	check.call(puzzle.status == Puzzle.Status.WON and puzzle.remaining.is_empty() and not puzzle.turn(2, 1),
 			"Clearing the board wins on the final move")
 
-	puzzle = Demo.create()
-	for step in Demo.MOVE_LIMIT:
+	puzzle = _cascade_fixture()
+	for step in FIXTURE_MOVE_LIMIT:
 		puzzle.turn(2, 1)
 	check.call(puzzle.status == Puzzle.Status.LOST and puzzle.remaining.size() == 4 and puzzle.moves_left == 0,
 			"Running out of moves with locked rings loses")
 	check.call(not puzzle.turn(0, 1), "Lost puzzles reject further turns")
 
-	puzzle = Demo.create()
+	puzzle = _cascade_fixture()
 	puzzle.turn(2, 1)
 	puzzle.turn(2, 1)
 	check.call(puzzle.turn(0, 1) and puzzle.status == Puzzle.Status.RESOLVING,
@@ -96,3 +98,29 @@ static func _test_outcomes(check: Callable) -> void:
 	check.call(puzzle.pending == [0], "An isolated ring is immediately free without a gap or move")
 	puzzle.pop_wave()
 	check.call(puzzle.status == Puzzle.Status.WON, "An initially free board can resolve to a win")
+
+
+static func _cascade_fixture() -> Puzzle:
+	var gap := Vector2(deg_to_rad(-38.0), deg_to_rad(76.0))
+	return Puzzle.new([
+		Puzzle.Ring.new(Vector2(154, 253), 108, [gap], 10),
+		Puzzle.Ring.new(Vector2(300, 143), 103, [gap], 4),
+		Puzzle.Ring.new(Vector2(446, 253), 108, [gap], 0),
+		Puzzle.Ring.new(Vector2(300, 363), 103, [gap], 7),
+	], [Vector2i(0, 1)], FIXTURE_MOVE_LIMIT)
+
+
+static func _test_catalog(check: Callable) -> void:
+	var levels := Catalog.load_levels()
+	check.call(levels.size() == 60, "Catalog contains all 60 levels")
+	for level: Dictionary in levels:
+		var puzzle := Catalog.create_puzzle(level)
+		var played_all := puzzle.status == Puzzle.Status.PLAYING
+		for move: Array in level.solution:
+			if not puzzle.turn(int(move[0]), int(move[1])):
+				played_all = false
+				break
+			while puzzle.status == Puzzle.Status.RESOLVING:
+				puzzle.pop_wave()
+		check.call(played_all and puzzle.status == Puzzle.Status.WON and puzzle.moves_left >= 0,
+				"Level %d: stored solution wins in Godot" % int(level.id))
