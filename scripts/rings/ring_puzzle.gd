@@ -12,6 +12,10 @@ class Ring:
 	# Each arc stores its starting angle and sweep in radians at rotation zero.
 	var gaps: Array[Vector2]
 	var step: int
+	var chain: Array[int] = []
+	var frozen := false
+	var lock := -1
+	var unsealed := false
 
 	func _init(at: Vector2, ring_radius: float, gap_arcs: Array[Vector2], initial_step := 0) -> void:
 		center = at
@@ -73,6 +77,11 @@ func is_free(ring_id: int) -> bool:
 	if ring_id not in remaining:
 		return false
 	var ring := rings[ring_id]
+	if ring.frozen or is_locked(ring_id):
+		return false
+	for required in ring.chain:
+		if required in remaining:
+			return false
 	for neighbor: int in _crossings[ring_id]:
 		if neighbor in remaining:
 			var angles: Vector2 = _crossings[ring_id][neighbor]
@@ -81,15 +90,27 @@ func is_free(ring_id: int) -> bool:
 	return true
 
 
+func is_locked(ring_id: int) -> bool:
+	var ring := rings[ring_id]
+	return not ring.unsealed and ring.lock in remaining
+
+
+func can_rotate(ring_id: int) -> bool:
+	return ring_id in remaining and not rings[ring_id].frozen and not is_locked(ring_id)
+
+
 func turn(ring_id: int, direction: int) -> bool:
-	if status != Status.PLAYING or ring_id not in remaining or absi(direction) != 1:
+	if status != Status.PLAYING or ring_id not in remaining or absi(direction) != 1 or is_locked(ring_id):
 		return false
-	_rotate(ring_id, direction)
-	for link in gear_links:
-		if link.x == ring_id and link.y in remaining:
-			_rotate(link.y, -direction)
-		elif link.y == ring_id and link.x in remaining:
-			_rotate(link.x, -direction)
+	if rings[ring_id].frozen:
+		rings[ring_id].frozen = false
+	else:
+		_rotate(ring_id, direction)
+		for link in gear_links:
+			if link.x == ring_id and can_rotate(link.y):
+				_rotate(link.y, -direction)
+			elif link.y == ring_id and can_rotate(link.x):
+				_rotate(link.x, -direction)
 	moves_left -= 1
 	_find_pending()
 	return true
@@ -101,14 +122,21 @@ func _rotate(ring_id: int, direction: int) -> void:
 
 func snapshot() -> Dictionary:
 	var steps := PackedInt32Array()
+	var frozen := PackedByteArray()
+	var unsealed := PackedByteArray()
 	for ring in rings:
 		steps.append(ring.step)
-	return {"steps": steps, "remaining": remaining.duplicate(), "moves_left": moves_left}
+		frozen.append(int(ring.frozen))
+		unsealed.append(int(ring.unsealed))
+	return {"steps": steps, "frozen": frozen, "unsealed": unsealed,
+		"remaining": remaining.duplicate(), "moves_left": moves_left}
 
 
 func restore(previous: Dictionary) -> void:
 	for ring_id in rings.size():
 		rings[ring_id].step = previous.steps[ring_id]
+		rings[ring_id].frozen = bool(previous.frozen[ring_id])
+		rings[ring_id].unsealed = bool(previous.unsealed[ring_id])
 	remaining.assign(previous.remaining)
 	moves_left = previous.moves_left
 	_find_pending()
@@ -134,7 +162,20 @@ func key_offset(ring_id: int) -> int:
 	return 0
 
 
+func can_use_key(ring_id: int) -> bool:
+	return status == Status.PLAYING and ring_id in remaining and (
+		rings[ring_id].frozen or is_locked(ring_id) or key_offset(ring_id) != 0)
+
+
 func align_key(ring_id: int) -> bool:
+	if status != Status.PLAYING or ring_id not in remaining:
+		return false
+	if rings[ring_id].frozen or is_locked(ring_id):
+		rings[ring_id].frozen = false
+		if is_locked(ring_id):
+			rings[ring_id].unsealed = true
+		_find_pending()
+		return true
 	var offset := key_offset(ring_id)
 	if offset == 0:
 		return false

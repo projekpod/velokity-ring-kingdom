@@ -7,6 +7,7 @@ const Collection := preload("res://scripts/meta/collection.gd")
 const MetaArt := preload("res://ui/meta_art.gd")
 const Flow := preload("res://ui/flow_screen.gd")
 const BoosterButton := preload("res://ui/booster_button.gd")
+const Marks := preload("res://ui/ring_marks.gd")
 const RingSurface := preload("res://ui/ring_surface.gd")
 const Motion := preload("res://scripts/rings/ring_motion.gd")
 const KingActor := preload("res://ui/king_actor.gd")
@@ -18,7 +19,7 @@ const BOARD := Rect2(60, 430, 600, 530)
 const INK := Color("#171229")
 const GOLD := Color("#efc477")
 const CREAM := Color("#fff1d9")
-const RING_COLORS := [Color("#e7ab53"), Color("#e86875"), Color("#69b8ee"), Color("#b389e3"), Color("#6dd5b2")]
+const RING_COLORS := [Color("#e7ab53"), Color("#e86875"), Color("#69b8ee"), Color("#b389e3"), Color("#6dd5b2"), Color("#df936a"), Color("#8fc576"), Color("#d57fb8")]
 const BOOSTER_NAMES := {&"rewind": "BOOST_REWIND", &"key": "BOOST_KEY", &"hammer": "BOOST_HAMMER"}
 const HIT_RADIUS := 54.0
 const DRAG_SLOP := 12.0
@@ -71,6 +72,12 @@ var _double_offer := false
 var _layout := Control.new()
 var _ring_surface := RingSurface.new()
 var _board_overlay := Node2D.new()
+var _tip_screen := Panel.new()
+var _tip_heading: Label
+var _tip_description: Label
+var _tip_ok: Button
+var _tip_mark := Node2D.new()
+var _mechanic_tip := ""
 var _king := KingActor.new()
 var _juice := BoardJuice.new()
 var _calm_label: Label
@@ -170,6 +177,7 @@ func _ready() -> void:
 	_layout.add_child(_king)
 	_juice.z_index = 1
 	_layout.add_child(_juice)
+	_create_tip_screen()
 	if Flow.qa_enabled():
 		var showcase: Variant = JavaScriptBridge.eval('new URLSearchParams(location.search).get("qa_juice")', true)
 		if showcase is String:
@@ -191,6 +199,61 @@ func _ready() -> void:
 	_level_index = clampi(requested, 1, max_level) - 1
 	_start_level()
 	Audio.select_music(&"level")
+
+
+func _create_tip_screen() -> void:
+	_tip_screen.size = PAGE_SIZE
+	_tip_screen.z_index = 3
+	var shade := StyleBoxFlat.new()
+	shade.bg_color = Color("#171229f8")
+	_tip_screen.add_theme_stylebox_override("panel", shade)
+	_layout.add_child(_tip_screen)
+	var title := _add_label("", Rect2(44, 212, 632, 110), 47, CREAM)
+	title.reparent(_tip_screen, false)
+	_tip_heading = title
+	_tip_description = _add_label("", Rect2(104, 645, 512, 230), 31, CREAM)
+	_tip_description.reparent(_tip_screen, false)
+	_tip_ok = _add_button("MECHANIC_OK", Rect2(177, 970, 366, 112), _dismiss_mechanic_tip)
+	_tip_ok.reparent(_tip_screen, false)
+	Flow.style_button(_tip_ok, true)
+	_tip_mark.position = Vector2(360, 475)
+	_tip_screen.add_child(_tip_mark)
+	_tip_mark.draw.connect(_draw_tip_mark)
+	_tip_screen.hide()
+
+
+func _show_mechanic_tip() -> void:
+	var tip: String = Catalog.INTRO.get(_level_index + 1, "")
+	_mechanic_tip = "" if Save.data.mechanic_tips.has(tip) else tip
+	_tip_screen.visible = not _mechanic_tip.is_empty()
+	if _tip_screen.visible:
+		var prefix := "MECHANIC_" + _mechanic_tip.to_upper()
+		_tip_heading.text = tr(prefix)
+		_tip_description.text = tr(prefix + "_TIP")
+		_tip_ok.disabled = false
+		_tip_mark.queue_redraw()
+		_tip_ok.grab_focus()
+
+
+func _draw_tip_mark() -> void:
+	var symbol := "lock" if _mechanic_tip == "key_lock" else _mechanic_tip
+	if _mechanic_tip == "key_lock":
+		Marks.mark(_tip_mark, "key", Vector2(-102, 0), 61)
+		Marks.mark(_tip_mark, "lock", Vector2(102, 0), 61)
+	else:
+		Marks.mark(_tip_mark, symbol, Vector2.ZERO, 94)
+
+
+func _dismiss_mechanic_tip() -> void:
+	_tip_ok.disabled = true
+	await Save.wait_for_pending_writes()
+	var snapshot: Dictionary = Save.data.duplicate(true)
+	snapshot.mechanic_tips[_mechanic_tip] = true
+	await Save.commit(snapshot)
+	_mechanic_tip = ""
+	_tip_screen.hide()
+	Ads.set_gameplay_active(not _is_result())
+	_refresh_interface()
 
 
 func _place_layout() -> void:
@@ -284,6 +347,7 @@ func _start_level() -> void:
 	_live.clear()
 	_appearing.clear()
 	_hammered = -1
+	_show_mechanic_tip()
 	for ring in _puzzle.rings:
 		_shown.append(float(ring.step))
 		_speed.append(0.0)
@@ -416,7 +480,7 @@ func _use_booster(booster: StringName, ring_id := -1) -> void:
 		_message = tr("BOOST_NO_REWIND")
 		_refresh_interface()
 		return
-	if booster == &"key" and _puzzle.key_offset(ring_id) == 0:
+	if booster == &"key" and not _puzzle.can_use_key(ring_id):
 		_speed[ring_id] = 5.0 if Settings.get_value("calm_mode") else 14.0
 		Settings.vibrate_for_mistake()
 		Audio.play_effect(&"ring_tick")
@@ -468,7 +532,7 @@ func _update_board() -> void:
 			_present_outcome()
 		_save_result()
 	else:
-		Ads.set_gameplay_active(true)
+		Ads.set_gameplay_active(_mechanic_tip.is_empty())
 	_refresh_interface()
 
 
@@ -480,9 +544,9 @@ func _refresh_interface() -> void:
 	var won := _puzzle.status == Puzzle.Status.WON
 	var offer := result and _attempt.can_continue()
 	var has_gears := not _puzzle.gear_links.is_empty()
-	_back_button.disabled = _busy or _exit_locked()
+	_back_button.disabled = _busy or _exit_locked() or not _mechanic_tip.is_empty()
 	_restart_button.visible = not result
-	_restart_button.disabled = _busy
+	_restart_button.disabled = _busy or not _mechanic_tip.is_empty()
 	_moves.text = tr("PUZZLE_MOVES") % _puzzle.moves_left
 	_coin_label.text = tr("BOOST_PRICE") % Economy.balance()
 	_streak_label.text = tr("STREAK_LEVEL") % mini(Economy.streak(), 3)
@@ -559,18 +623,19 @@ func _refresh_interface() -> void:
 			use.set_meta(&"selected", selected)
 			Flow.style_button(use, selected)
 		use.visible = not result
-		use.disabled = _busy or not playing or (available == 0 and Economy.balance() < price)
+		use.disabled = _busy or not playing or not _mechanic_tip.is_empty() or (available == 0 and Economy.balance() < price)
 		use.tooltip_text = tr("BOOST_TIP_" + String(booster).to_upper())
 		use.configure(tr(BOOSTER_NAMES[booster]), available, tr("BOOST_BUY_ONE") % price)
 	_booster_ad.visible = show_ad
 	_booster_ad.text = tr("BOOST_AD") % tr(BOOSTER_NAMES[_ad_booster()])
-	_booster_ad.disabled = _busy or not playing
+	_booster_ad.disabled = _busy or not playing or not _mechanic_tip.is_empty()
 	if Flow.qa_enabled():
 		var html: JavaScriptObject = JavaScriptBridge.get_interface("document").documentElement
 		html.setAttribute("data-velokity-qa-screen", "board")
 		html.setAttribute("data-velokity-qa-status", Puzzle.Status.keys()[_puzzle.status].to_lower())
 		html.setAttribute("data-velokity-qa-moves", str(_puzzle.moves_left))
 		html.setAttribute("data-velokity-qa-level", str(_level_index + 1))
+		html.setAttribute("data-velokity-qa-tip", _mechanic_tip)
 		html.setAttribute("data-velokity-qa-busy", str(_busy))
 		html.setAttribute("data-velokity-qa-continue", str(offer))
 		html.setAttribute("data-velokity-qa-double", str(_double_offer and not _double_button.disabled))
@@ -770,9 +835,9 @@ func _update_scrape() -> void:
 func _set_live(ring_id: int, value: float) -> void:
 	_live[ring_id] = value
 	for link in _puzzle.gear_links:
-		if link.x == ring_id and link.y in _puzzle.remaining:
+		if link.x == ring_id and _puzzle.can_rotate(link.y):
 			_live[link.y] = -value
-		elif link.y == ring_id and link.x in _puzzle.remaining:
+		elif link.y == ring_id and _puzzle.can_rotate(link.x):
 			_live[link.x] = -value
 
 
@@ -805,7 +870,7 @@ func _gui_input(event: InputEvent) -> void:
 func _press_or_release(pointer: int, point: Vector2, pressed: bool) -> void:
 	if pressed:
 		var local := (point - _layout.position) / _stage_scale
-		if _busy or not _puzzle or _pointer != NO_POINTER or _puzzle.status != Puzzle.Status.PLAYING or not BOARD.has_point(local):
+		if _busy or not _mechanic_tip.is_empty() or not _puzzle or _pointer != NO_POINTER or _puzzle.status != Puzzle.Status.PLAYING or not BOARD.has_point(local):
 			return
 		_pressed_ring = _hit_ring(local - BOARD.position)
 		if _pressed_ring < 0:
@@ -827,8 +892,12 @@ func _press_or_release(pointer: int, point: Vector2, pressed: bool) -> void:
 		_drag(point)
 		_pointer = NO_POINTER
 		_clear_live()
-		if not _dragging:
-			_turn(_pressed_ring, 1)
+		if not _dragging and point.distance_to(_press_position) < DRAG_SLOP * _stage_scale:
+			if _puzzle.is_locked(_pressed_ring):
+				_message = tr("MECHANIC_LOCKED")
+				_refresh_interface()
+			else:
+				_turn(_pressed_ring, 1)
 		accept_event()
 
 
@@ -849,7 +918,7 @@ func _ring_center(ring_id: int) -> Vector2:
 
 
 func _drag(point: Vector2) -> void:
-	if _busy or _selected_booster != &"":
+	if _busy or _selected_booster != &"" or not _puzzle.can_rotate(_pressed_ring):
 		return
 	if not _dragging and point.distance_to(_press_position) < DRAG_SLOP * _stage_scale:
 		return
@@ -942,10 +1011,48 @@ func _draw_board_overlay() -> void:
 						6.0 + progress * 9.0, Color(GOLD, clampf(1.0 - progress, 0.0, 1.0)))
 	if _is_result():
 		_draw_result()
+	else:
+		_draw_mechanic_marks()
+
+
+func _draw_mechanic_marks() -> void:
+	var keys := {}
+	for id in _puzzle.remaining:
+		var ring := _puzzle.rings[id]
+		for required in ring.chain:
+			if required in _puzzle.remaining:
+				Marks.line(_board_overlay, BOARD.position + ring.center, BOARD.position + _puzzle.rings[required].center)
+		if _puzzle.is_locked(id):
+			keys[ring.lock] = true
+	for id in _puzzle.remaining:
+		var ring := _puzzle.rings[id]
+		var center := BOARD.position + ring.center
+		var kind := ""
+		if _puzzle.is_locked(id):
+			kind = "lock"
+		elif ring.frozen:
+			kind = "ice"
+		else:
+			for required in ring.chain:
+				if required in _puzzle.remaining:
+					kind = "chain"
+					break
+		if not kind.is_empty():
+			Marks.mark(_board_overlay, kind, center, 19.0)
+		if keys.has(id):
+			var offset := Vector2(29, -23) if not kind.is_empty() else Vector2.ZERO
+			Marks.mark(_board_overlay, "key", center + offset, 16.0 if not kind.is_empty() else 19.0)
+		if ring.frozen:
+			for index in 4:
+				var direction := Vector2.from_angle((_shown[id] + 1.4 * index) * Puzzle.STEP_ANGLE + index * 1.6)
+				var tip := center + direction * (ring.radius - 25.0)
+				_board_overlay.draw_line(tip, tip - direction * 9, Color(Marks.ICE, 0.65), 2, true)
 
 
 func _ring_color(ring_id: int) -> Color:
 	var color: Color = RING_COLORS[ring_id]
+	if _puzzle.rings[ring_id].frozen:
+		color = color.lerp(Marks.ICE, 0.70)
 	if ring_id in _appearing:
 		var spring: Vector2 = _appearing[ring_id]
 		color = INK.lerp(color, clampf(spring.x, 0.0, 1.0))

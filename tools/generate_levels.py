@@ -1,167 +1,191 @@
-"""Build the deterministic T03 catalog using a seeded geometry and rotation search."""
+"""Build the deterministic 100-level T08a catalog."""
 
 import json
 from dataclasses import replace
 from itertools import combinations
-from math import dist, radians
+from math import cos, degrees, dist, radians, sin, tau
 from random import Random
 
-from check_levels import CATALOG, GAP_CLEARANCE, inside_board, layout_signature, validate_catalog
-from ring_solver import Puzzle, Ring, STEP_ANGLE, crossing_angles, minimum_clearance
+from check_levels import CATALOG, GAP_CLEARANCE, INTRO, inside_board, layout_signature, validate_catalog
+from level_patterns import COUNTS, PATTERNS, centers
+from ring_solver import Puzzle, Ring, SearchBudgetExceeded, crossing_angles, rings_from_level
 
-SEED = 31060
-# Lower optima at regular intervals give the player a shorter puzzle after a peak.
+SEED = 81260
+SEARCH_BUDGET = 1500
 TARGETS = (
-    1, 1, 2, 2, 3, 3, 3, 3, 4, 4,
-    3, 4, 4, 5, 5, 5, 6, 6, 6, 4,
-    5, 6, 6, 7, 7, 7, 8, 8, 8, 6,
-    7, 8, 8, 9, 9, 9, 10, 10, 10, 8,
-    9, 9, 10, 10, 10, 11, 11, 11, 11, 9,
-    10, 10, 11, 11, 11, 12, 12, 12, 10, 12,
+    1, 1, 2, 2, 1, 2, 3, 2, 4, 2, 3, 3, 4, 3, 2, 3, 3, 4, 4, 2,
+    3, 4, 4, 5, 3, 4, 5, 5, 6, 3, 4, 5, 6, 6, 4, 5, 6, 6, 6, 4,
+    5, 6, 6, 7, 5, 5, 6, 7, 8, 5, 6, 7, 7, 8, 5, 6, 7, 8, 8, 6,
+    6, 7, 8, 8, 6, 7, 8, 9, 9, 6, 7, 8, 9, 10, 7, 8, 9, 9, 10, 7,
+    8, 9, 10, 11, 8, 9, 10, 11, 12, 8, 9, 10, 11, 12, 8, 9, 10, 11, 12, 8,
 )
-SHAPES = {
-    2: (
-        ((220, 265, 118), (380, 265, 118)),
-        ((300, 183, 113), (300, 347, 113)),
-        ((223, 222, 111), (377, 308, 115)),
-    ),
-    3: (
-        ((300, 155, 106), (390, 313, 106), (210, 313, 106)),
-        ((145, 275, 100), (300, 205, 100), (454, 280, 100)),
-        ((225, 163, 99), (365, 251, 107), (247, 368, 106)),
-    ),
-    4: (
-        ((153, 265, 99), (300, 148, 97), (450, 265, 99), (300, 382, 97)),
-        ((205, 167, 107), (394, 162, 100), (395, 365, 113), (205, 364, 106)),
-        ((151, 175, 94), (313, 171, 94), (444, 290, 94), (280, 373, 94)),
-    ),
-    5: (
-        ((300, 141, 91), (440, 229, 91), (387, 386, 91), (215, 386, 91), (161, 229, 91)),
-        ((177, 161, 94), (429, 161, 94), (426, 355, 94), (174, 355, 94), (300, 258, 86)),
-        ((150, 152, 86), (296, 166, 86), (438, 222, 86), (399, 374, 86), (242, 376, 86)),
-    ),
-}
+
+
+def geometry(rng, pattern, count, mixed):
+    radius = rng.randint(105, 119) if count <= 3 else rng.randint(82, 106) if count <= 5 else rng.randint(69, 92)
+    tilt = rng.uniform(-0.22, 0.22)
+    scale = rng.uniform(0.79, 1.08)
+    return [
+        Ring((round(300 + scale * (cx * cos(tilt) - cy * sin(tilt)) + rng.randint(-7, 7)),
+              round(265 + scale * (cx * sin(tilt) + cy * cos(tilt)) + rng.randint(-7, 7))),
+             min(120, max(60, radius + rng.randint(-12, 12))) if mixed else radius, ())
+        for cx, cy in centers(pattern, count)
+    ]
 
 
 def connected(crossings):
     todo = [0]
     visited = {0}
     for index in todo:
-        for neighbor in crossings[index]:
-            if neighbor not in visited:
-                todo.append(neighbor)
-                visited.add(neighbor)
+        for other in crossings[index]:
+            if other not in visited:
+                visited.add(other)
+                todo.append(other)
     return len(visited) == len(crossings)
 
 
-def pick_gaps(rng, crossings, target):
-    widths = (44, 49, 54, 60, 66, 72, 78) if target < 7 else (40, 44, 49, 54, 60)
-    gaps = []
-    for neighbors in crossings:
-        # Every edge repeats modulo one 30° step. Search the safe phases directly.
-        angles = [angle for pair in neighbors.values() for angle in pair]
-        safe = [
-            (phase, width)
-            for width in widths
-            for phase in range(30)
-            if all(abs((angle - radians(edge) + STEP_ANGLE / 2) % STEP_ANGLE - STEP_ANGLE / 2)
-                   >= GAP_CLEARANCE for edge in (phase, phase + width) for angle in angles)
-        ]
-        if not safe:
-            return None
-        gaps.append(rng.choice(safe))
-    return gaps
+def pick_gaps(rng, neighbors, double):
+    # The edges repeat every 30 degrees. Test their phases once per ring.
+    angles = [angle % (tau / 12) for pair in neighbors.values() for angle in pair]
+    period = tau / 12
+    safe = [phase for phase in range(30)
+            if all(abs((angle - radians(phase) + period / 2) % period - period / 2)
+                   >= GAP_CLEARANCE + radians(0.015) for angle in angles)]
+    widths = (40, 44, 48, 52, 56, 60, 64, 70, 76, 82, 88, 90, 97, 104, 110)
+    options = [(phase, width) for phase in safe for width in widths if (phase + width) % 30 in safe]
+    if not options:
+        return ()
+    phase, width = rng.choice(options)
+    start = phase + rng.randrange(12) * 30
+    arcs = [(start, width)]
+    if double:
+        other, sweep = rng.choice(options)
+        opposite = (other + ((start + 150 - other) // 30) * 30) % 360
+        arcs.append((opposite, sweep))
+    return tuple(tuple(map(radians, gap)) for gap in arcs)
 
 
-def make_level(index, rings, gaps, gears, path):
-    optimum = len(path)
-    slack = 3 if index <= 20 else 2 if index <= 44 else 1
-    limit = optimum + slack
-    puzzle = Puzzle(rings, gears)
-    return {
-        "id": index,
-        "rings": [{"center": ring.center, "radius": ring.radius, "gap": gap, "step": ring.step}
-                  for ring, gap in zip(rings, gaps)],
-        "gear_links": gears,
-        "move_limit": limit,
-        "optimum": optimum,
-        "slack": slack,
-        "difficulty": {
-            "optimum": optimum,
-            "ring_count": len(rings),
-            "gear_count": len(gears),
-            "random_win_ratio": puzzle.random_win_ratio(limit, index),
-        },
-        "solution": path,
-    }
+def selected_mechanics(level):
+    choices = {name for name, debut in INTRO.items() if level == debut}
+    for name, period, phase in (("gear", 3, 0), ("double_gap", 3, 1), ("chain", 3, 2),
+                                ("ice", 3, 0), ("key_lock", 3, 1)):
+        if level > INTRO[name] and (level % period == phase or level >= 71 and level % 4 == 0):
+            choices.add(name)
+    return choices
 
 
-def generate_level(rng, index, target, used_layouts):
+def make_level(index, pattern, rings, gears, path):
+    slack = 3 if index <= 20 else 2 if index <= 60 else 1
+    limit = len(path) + slack
+    specs = []
+    for ring in rings:
+        spec = {"center": ring.center, "radius": ring.radius,
+                "gaps": [[round(degrees(angle), 6) for angle in gap] for gap in ring.gaps], "step": ring.step}
+        for name, value, default in (("chain", ring.chain, ()), ("ice", ring.ice, False), ("lock", ring.lock, -1)):
+            if value != default:
+                spec[name] = value
+        specs.append(spec)
+    return {"id": index, "pattern": pattern, "rings": specs, "gear_links": gears,
+            "move_limit": limit, "optimum": len(path), "slack": slack, "solution": path}
+
+
+def first_level(rng):
+    circles = [Ring((226, 265), 116, ()), Ring((375, 265), 112, ())]
+    crossing = crossing_angles(circles)
+    # Retain a simple one-tap tutorial, with new circles and new gap widths.
+    for _ in range(3000):
+        rings = [replace(ring, gaps=pick_gaps(rng, neighbors, False), step=rng.randrange(12))
+                 for ring, neighbors in zip(circles, crossing)]
+        if not all(ring.gaps for ring in rings):
+            continue
+        puzzle = Puzzle(rings, [], crossing)
+        if puzzle.initial != puzzle.settled_initial or puzzle.turn(puzzle.initial, 0, 1) != 0:
+            continue
+        state = puzzle.initial
+        for _ in range(4):
+            state = puzzle.turn(state, 1, 1)
+            if not state:
+                break
+        if state and puzzle.turn(puzzle.initial, 1, -1):
+            return make_level(1, "chain", rings, [], [(0, 1)])
+    raise RuntimeError("Could not create the opening tutorial")
+
+
+def generate_level(rng, index, target, layouts):
     if index == 1:
-        # Deliberate first lesson with a clear clockwise win on the gold ring.
-        gap = (339, 42)
-        rings = [Ring((x, y), radius, (tuple(map(radians, gap)),), step)
-                 for (x, y, radius), step in zip(SHAPES[2][0], (0, 11))]
-        return make_level(index, rings, [gap, gap], [], [(0, 1)]), layout_signature(rings)
+        return first_level(rng)
+    pattern = PATTERNS[(index - 1) % len(PATTERNS)]
+    if index == 100:
+        pattern = "two_rows"
+    ceiling = min(8, 4 + index // 14 + int(19 <= index < 28))
+    allowed = [count for count in COUNTS[pattern] if count <= ceiling]
+    if index in (19, 23):
+        allowed = [6]
+    if not allowed:
+        allowed = [COUNTS[pattern][0]]
+    mechanics = selected_mechanics(index)
 
-    count = 2 if index <= 3 else 3 if index <= 10 else 4 if index <= 28 else 5
-    if index in (30, 40, 50):
-        count = 4
-    for _ in range(1500):
-        base = rng.choice(SHAPES[count])
-        rings = [Ring((x + rng.randint(-8, 8), y + rng.randint(-8, 8)), r + rng.randint(-4, 4), ())
-                 for x, y, r in base]
-        if not all(map(inside_board, rings)):
+    for attempt in range(1600):
+        count = rng.choice(allowed)
+        if index in (75, 100) and 8 in allowed and attempt < 600:
+            count = 8
+        circles = geometry(rng, pattern, count, mixed=index % 4 != 0)
+        if not all(map(inside_board, circles)) or layout_signature(circles) in layouts:
             continue
-        distances = [(dist(a.center, b.center), abs(a.radius - b.radius), a.radius + b.radius)
-                     for a, b in combinations(rings, 2)]
-        if any(min(abs(distance - lo), abs(distance - hi)) <= 0.001 for distance, lo, hi in distances):
+        if any(min(abs(dist(a.center, b.center) - edge) for edge in
+                   (abs(a.radius - b.radius), a.radius + b.radius)) < 2 for a, b in combinations(circles, 2)):
             continue
-        signature = layout_signature(rings)
-        if signature in used_layouts:
+        crossing = crossing_angles(circles)
+        if not connected(crossing):
             continue
-        crossings = crossing_angles(rings)
-        if not connected(crossings):
+        order = rng.sample(range(count), count)
+        later = order[-1]
+        double = order[count // 2] if "double_gap" in mechanics else -1
+        rings = [replace(ring, gaps=pick_gaps(rng, row, slot == double))
+                 for slot, (ring, row) in enumerate(zip(circles, crossing))]
+        if not all(ring.gaps for ring in rings):
             continue
-        gaps = pick_gaps(rng, crossings, target)
-        if gaps is None:
+        if "chain" in mechanics:
+            rings[later] = replace(rings[later], chain=tuple(sorted(order[:1 + int(count >= 4 and index % 2 == 0)])))
+        if "ice" in mechanics:
+            frozen = order[0]
+            rings[frozen] = replace(rings[frozen], ice=True)
+        if "key_lock" in mechanics:
+            locked = order[-2] if count >= 3 and "chain" in mechanics else later
+            rings[locked] = replace(rings[locked], lock=order[0])
+        edges = [(i, j) for i, row in enumerate(crossing) for j in row if i < j]
+        gears = [rng.choice(edges)] if "gear" in mechanics else []
+        puzzle = Puzzle(rings, gears, crossing)
+        steps = [[step for step, blocked in enumerate(row) if blocked or ring.ice or ring.chain or ring.lock >= 0]
+                 for row, ring in zip(puzzle.blockers, rings)]
+        if not all(steps):
             continue
-        rings = [replace(ring, gaps=(tuple(map(radians, gap)),)) for ring, gap in zip(rings, gaps)]
-        if minimum_clearance(rings, crossings) < GAP_CLEARANCE:
-            continue
-        edges = [(first, second) for first, neighbors in enumerate(crossings)
-                 for second in neighbors if first < second]
-        gear_count = 0 if index < 8 or index in (10, 20, 30, 50) else 1 + int(index >= 33 and index % 3 != 0)
-        gears = sorted(rng.sample(edges, gear_count))
-
-        puzzle = Puzzle(rings, gears, crossings)
-        blocked_steps = [[step for step, blockers in enumerate(row) if blockers] for row in puzzle.blockers]
-        if not all(blocked_steps):
-            continue
-        for _ in range(10):
-            attempts = [replace(ring, step=rng.choice(steps)) for ring, steps in zip(rings, blocked_steps)]
-            initial_rotations = sum(ring.step << shift for ring, shift in zip(attempts, puzzle.shifts))
-            initial = (puzzle.all_rings << puzzle.rotation_bits) | initial_rotations
-            path = puzzle.solve(target, start=initial)
+        for _ in range(9):
+            initial_steps = [rng.choice(row) for row in steps]
+            initial = puzzle.state_for(initial_steps)
+            try:
+                path = puzzle.solve(target, start=initial, budget=SEARCH_BUDGET)
+            except SearchBudgetExceeded:
+                continue
             if path is not None and len(path) == target:
-                return make_level(index, attempts, gaps, gears, path), signature
-    raise RuntimeError(f"Could not generate level {index} with optimum {target}")
+                return make_level(index, pattern, [replace(ring, step=step) for ring, step in zip(rings, initial_steps)],
+                                  gears, path)
+    raise RuntimeError(f"Could not generate level {index} ({pattern}) with optimum {target}")
 
 
 def main():
     rng = Random(SEED)
-    levels = []
     layouts = set()
+    levels = []
     for index, target in enumerate(TARGETS, 1):
-        level, signature = generate_level(rng, index, target, layouts)
+        level = generate_level(rng, index, target, layouts)
         levels.append(level)
-        layouts.add(signature)
-        print(f"Level {index:02}: optimum {target}, {len(level['rings'])} rings", flush=True)
-    # Keep arrays and individual rings compact while leaving one level per line for diffs.
-    encoded = ",\n".join("    " + json.dumps(level, separators=(", ", ": ")) for level in levels)
-    encoded_catalog = '{\n  "version": 2,\n  "levels": [\n' + encoded + "\n  ]\n}\n"
-    validate_catalog(json.loads(encoded_catalog))
-    CATALOG.write_text(encoded_catalog, encoding="utf-8")
+        layouts.add(layout_signature(rings_from_level(level)))
+        print(f"Level {index:03}: optimum {target}, {len(level['rings'])} rings, {level['pattern']}", flush=True)
+    encoded = ",\n".join("    " + json.dumps(level, ensure_ascii=False) for level in levels)
+    catalog = '{\n  "version": 3,\n  "levels": [\n' + encoded + "\n  ]\n}\n"
+    validate_catalog(json.loads(catalog))
+    CATALOG.write_text(catalog, encoding="utf-8")
 
 
 if __name__ == "__main__":

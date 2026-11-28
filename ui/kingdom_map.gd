@@ -22,9 +22,10 @@ class PathBoard extends Control:
 	const FIRST_Y := 180.0
 	const SPACING := 122.0
 	const CHAPTER_GAP := 160.0
-	const CHAPTER_COLORS := [Color("#362545"), Color("#233940"), Color("#412a39")]
+	const CHAPTER_COLORS := [Color("#362545"), Color("#233940"), Color("#412a39"), Color("#243752"), Color("#413447")]
 
 	var points := PackedVector2Array()
+	var chapters := 0
 
 	static func point(index: int) -> Vector2:
 		var chapter := floori(index / 20.0)
@@ -32,10 +33,10 @@ class PathBoard extends Control:
 
 
 	func _draw() -> void:
-		for chapter in 3:
+		for chapter in chapters:
 			var top := 0.0 if chapter == 0 else point(chapter * 20).y - 230.0
-			var bottom := point((chapter + 1) * 20).y - 230.0 if chapter < 2 else size.y
-			draw_rect(Rect2(0, top, WIDTH, bottom - top), CHAPTER_COLORS[chapter])
+			var bottom := point((chapter + 1) * 20).y - 230.0 if chapter + 1 < chapters else size.y
+			draw_rect(Rect2(0, top, WIDTH, bottom - top), CHAPTER_COLORS[chapter % CHAPTER_COLORS.size()])
 			for y in range(int(top) + 56, int(bottom), 144):
 				for x in [45.0, 586.0]:
 					draw_circle(Vector2(x, y), 4.0, Color("#9f7a8f"), true, -1, true)
@@ -69,6 +70,7 @@ func _ready() -> void:
 	if levels.is_empty():
 		label(tr("LEVEL_UNAVAILABLE"), Rect2(44, 435, 632, 60))
 		return
+	_path.chapters = ceili(float(levels.size()) / CHAPTER_SIZE)
 	var latest := mini(Economy.unlocked_level(), levels.size())
 	_path.size = Vector2(632, PathBoard.point(levels.size() - 1).y + 124.0)
 	for index in levels.size():

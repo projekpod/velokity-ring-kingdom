@@ -7,9 +7,10 @@ signal _queue_drained
 
 const Collection := preload("res://scripts/meta/collection.gd")
 const Wardrobe := preload("res://scripts/shop/wardrobe.gd")
-const VERSION := 4
+const VERSION := 5
 const FREE_COINS_LIMIT := 5
-const LEVEL_COUNT := 60
+const LEVEL_COUNT := 100
+const LEGACY_LEVEL_COUNT := 60
 const BOOSTERS := [&"rewind", &"key", &"hammer"]
 const VOLUME_SETTINGS := ["music_volume", "effects_volume"]
 const PATH := "user://save.json"
@@ -151,6 +152,7 @@ static func defaults() -> Dictionary:
 		"bonus_boosters": {},
 		"booster_ad_levels": {},
 		"retry_levels": {},
+		"mechanic_tips": {},
 		"settings": {"sound": true, "music": true, "music_volume": 100, "effects_volume": 100, "vibration": true, "calm_mode": false, "language": ""},
 	}
 
@@ -180,7 +182,7 @@ static func migrate(raw: Dictionary) -> Dictionary:
 			var value: Variant = raw.get(key)
 			if _is_version(value):
 				result[key] = clampi(int(minf(value, 2147483647)), 1 if key == "unlocked_level" else 0,
-						LEVEL_COUNT if key == "unlocked_level" else 2147483647)
+						(LEVEL_COUNT if version == VERSION else LEGACY_LEVEL_COUNT) if key == "unlocked_level" else 2147483647)
 		var stock: Variant = raw.get("boosters")
 		if stock is Dictionary:
 			for booster in BOOSTERS:
@@ -191,7 +193,7 @@ static func migrate(raw: Dictionary) -> Dictionary:
 			var stored: Variant = raw.get(key)
 			if not stored is Dictionary:
 				continue
-			for level: int in range(1, LEVEL_COUNT + 1):
+			for level: int in range(1, (LEVEL_COUNT if version == VERSION else LEGACY_LEVEL_COUNT) + 1):
 				var id := str(level)
 				var value: Variant = stored.get(id)
 				match key:
@@ -230,6 +232,17 @@ static func migrate(raw: Dictionary) -> Dictionary:
 					Collection.grant_page_bonus(result)
 	if version >= 4:
 		_restore_shop(raw, result)
+	if version < VERSION:
+		result.unlocked_level = 1
+		result.streak = 0
+		for key in ["best_moves", "bonus_boosters", "booster_ad_levels", "retry_levels"]:
+			result[key].clear()
+	else:
+		var tips: Variant = raw.get("mechanic_tips")
+		if tips is Dictionary:
+			for key in ["gear", "double_gap", "chain", "ice", "key_lock"]:
+				if tips.get(key) is bool and tips[key]:
+					result.mechanic_tips[key] = true
 	return result
 
 

@@ -1,7 +1,7 @@
 extends ColorRect
 
 const Puzzle := preload("res://scripts/rings/ring_puzzle.gd")
-const MAX_RINGS := 5
+const MAX_RINGS := 8
 const TUBE := 17.0
 const SURFACE := preload("res://ui/ring_surface.gdshader")
 
@@ -20,7 +20,7 @@ func _ready() -> void:
 	_rings.resize(MAX_RINGS)
 	_enamel.resize(MAX_RINGS)
 	_gaps.resize(MAX_RINGS * 2)
-	_crossings.resize(10)
+	_crossings.resize(28)
 
 
 func paint(puzzle: Puzzle, shown: Array[float], ring_color: Callable) -> void:

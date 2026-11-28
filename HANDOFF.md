@@ -2,13 +2,13 @@
 
 ## State
 
-T07b on `codex/t07b-playtest-fixes` renders each ring as a continuous shaded tube with rounded caps and soft shadows. Crossing pixels are composited in alternating over-under order from the same tube surface. The ring rules and spring input stay in the existing puzzle and motion code.
+T08a on `codex/t08a-mechanics-levels` replaces the old catalog with 100 levels in five chapters. The new boards use two to eight rings, seven layout templates, mixed radii, and varying gap widths. Each chapter uses easier levels at five-level intervals.
 
-The booster bar uses one button per booster. A stocked button shows its icon, name, and badge. A depleted button buys one at the displayed price. The first tap shows the booster description. The map accepts mouse and touch drags across level buttons, retains taps below 12 pixels, and supports inertia and the wheel.
+Gear links appear at level 8, double gaps at 16, chains at 31, ice at 46, and key locks at 61. An ice tap costs one move and leaves the angle and gear partners unchanged. Chained rings wait for all prerequisites. Locks hold a ring until its key ring leaves. Royal Key can clear ice and locks, and Hammer can remove any ring. Debut tips are saved once per mechanic.
 
-The procedural menu and level music loops run for 64 and 72 seconds, peak at −6 dBFS (RMS about −23 dBFS, ~10 dB under the effects), and crossfade for one second. The Music bus honors the Settings controls and pauses with the scene tree. Gameplay vibration uses 25 ms for ticks, 40 ms for pops, and a 60/40/60 ms win pattern. Enabling Vibration plays a 60 ms preview. Calm Mode suppresses gameplay haptics.
+Save v5 resets old level unlocks, records, streaks, and level-specific bonuses. Coins, Stars, inventory, cosmetics, Castle, Album and preferences carry over. The Album still has 12 treasures. New first wins in the replacement campaign earn Stars.
 
-Fur preview and equipped outfits use luminance ramps. The shader protects bright white trim and irises and colors paw pads and inner ears with fur. The four celebrations display Good, Great, Perfect, and Royal! in English and their Indonesian equivalents.
+A* relaxes removal order and gear synchronization to bound the cost without excluding optimal solutions. The generator discards candidates over its search budget. The checker validates the declared shapes, geometry, introductions, difficulty, and every optimal path. The same four small JSON cases are checked in Python and Godot.
 
 ## Local verification
 
@@ -27,10 +27,10 @@ python3 tools/report_web_size.py build/web
 node .github/qa/capture.mjs http://127.0.0.1:8765/ build/qa-screenshots
 ```
 
-The Godot runner passed 498 checks. The 12 Python tests, 13 Autopilot tests, and solver checks for all 60 levels passed. The Web export is 44.94 MB. The seven T07b PNGs are under `docs/qa/t07b/`. Browser prerequisites are in README.
+The Godot runner passed 663 checks, including all 100 replays and the shared mechanics fixtures. The 15 Python tests and 13 Autopilot tests passed. The checker reported a minimum gap-edge clearance of 3.020°. The public Web export is 44.98 MB. Browser QA reaches level 100 from the real map and captures five debut tips and six milestone boards. The checked-in PNGs are in `docs/qa/t08a/`. See README for browser prerequisites.
 
 ## Next steps
 
-1. Implement the T08 ring variants in the runtime and Python solver.
-2. Generate and score the 300 levels across 15 chapters.
-3. Add the new-mechanic tips and verify every level with the solver.
+1. Extend the generator and chapter progression for levels 101–300 in T08b.
+2. Tune archetype coverage, mechanic combinations, and difficulty across the ten new chapters.
+3. Prove the complete 300-level catalog in Python and Godot and capture milestone QA.

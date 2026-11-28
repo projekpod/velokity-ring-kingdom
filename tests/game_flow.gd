@@ -15,16 +15,16 @@ static func run(check: Callable, tree: SceneTree) -> void:
 
 static func _test_migration(check: Callable) -> void:
 	var migrated := SaveSchema.migrate({"version": 1, "coins": 74, "stars": 3, "settings": {"sound": false}})
-	check.call(migrated.version == 4 and migrated.coins == 74 and migrated.stars == 3
+	check.call(migrated.version == 5 and migrated.coins == 74 and migrated.stars == 3
 			and not migrated.settings.sound, "Migration preserves v1 currency and preferences")
 	check.call(migrated.unlocked_level == 1 and migrated.best_moves.is_empty() and migrated.streak == 0
 			and migrated.boosters == {"rewind": 1, "key": 1, "hammer": 1}, "Migration initializes v2 progress and stock")
-	var data := SaveSchema.migrate({"version": 2, "unlocked_level": 62.0, "streak": 2.0,
-		"best_moves": {"1": 0.0, "2": 5.0, "61": 0, "4": -1},
+	var data := SaveSchema.migrate({"version": 5, "unlocked_level": 102.0, "streak": 2.0,
+		"best_moves": {"1": 0.0, "2": 5.0, "101": 0, "4": -1},
 		"boosters": {"rewind": 0.0, "key": -1, "hammer": 9.0},
 		"bonus_boosters": {"3": {"key": 1.0, "bad": 3}, "4": "invalid"}, "booster_ad_levels": {"3": true, "4": 1},
 		"retry_levels": {"2": true, "3": false}})
-	check.call(data.unlocked_level == 60 and data.best_moves == {"1": 0, "2": 5} and data.streak == 2,
+	check.call(data.unlocked_level == 100 and data.best_moves == {"1": 0, "2": 5} and data.streak == 2,
 			"Reload sanitizes progress and accepts zero-step wins")
 	check.call(data.boosters == {"rewind": 0, "key": 1, "hammer": 9}
 			and data.bonus_boosters == {"3": {"key": 1}} and data.booster_ad_levels == {"3": true}

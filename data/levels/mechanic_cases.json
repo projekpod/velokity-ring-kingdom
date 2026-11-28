@@ -1,0 +1,295 @@
+[
+  {
+    "name": "two gaps cover different neighbors",
+    "rings": [
+      {
+        "center": [
+          0,
+          0
+        ],
+        "radius": 5,
+        "gaps": [
+          [
+            45,
+            10
+          ],
+          [
+            120,
+            12
+          ]
+        ],
+        "step": 1
+      },
+      {
+        "center": [
+          -6,
+          0
+        ],
+        "radius": 5,
+        "gaps": [],
+        "step": 0
+      },
+      {
+        "center": [
+          6,
+          0
+        ],
+        "radius": 5,
+        "gaps": [],
+        "step": 0
+      }
+    ],
+    "gear_links": [],
+    "move_limit": 2,
+    "moves": [
+      [
+        0,
+        -1
+      ]
+    ],
+    "expected": [
+      {
+        "remaining": [],
+        "steps": [
+          0,
+          0,
+          0
+        ],
+        "frozen": []
+      }
+    ]
+  },
+  {
+    "name": "ice skips gear and consumes one turn without rotating",
+    "rings": [
+      {
+        "center": [
+          0,
+          0
+        ],
+        "radius": 5,
+        "gaps": [],
+        "step": 0
+      },
+      {
+        "center": [
+          6,
+          0
+        ],
+        "radius": 5,
+        "gaps": [],
+        "step": 0,
+        "ice": true
+      },
+      {
+        "center": [
+          12,
+          0
+        ],
+        "radius": 5,
+        "gaps": [],
+        "step": 0
+      }
+    ],
+    "gear_links": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        2
+      ]
+    ],
+    "move_limit": 4,
+    "moves": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        1,
+        1
+      ]
+    ],
+    "expected": [
+      {
+        "remaining": [
+          0,
+          1,
+          2
+        ],
+        "steps": [
+          1,
+          0,
+          0
+        ],
+        "frozen": [
+          1
+        ]
+      },
+      {
+        "remaining": [
+          0,
+          1,
+          2
+        ],
+        "steps": [
+          1,
+          0,
+          0
+        ],
+        "frozen": []
+      },
+      {
+        "remaining": [
+          0,
+          1,
+          2
+        ],
+        "steps": [
+          0,
+          1,
+          11
+        ],
+        "frozen": []
+      }
+    ]
+  },
+  {
+    "name": "both chain prerequisites must be gone",
+    "rings": [
+      {
+        "center": [
+          0,
+          0
+        ],
+        "radius": 5,
+        "gaps": [],
+        "step": 0,
+        "chain": [
+          1,
+          2
+        ]
+      },
+      {
+        "center": [
+          20,
+          0
+        ],
+        "radius": 5,
+        "gaps": [],
+        "step": 0,
+        "ice": true
+      },
+      {
+        "center": [
+          40,
+          0
+        ],
+        "radius": 5,
+        "gaps": [],
+        "step": 0,
+        "ice": true
+      }
+    ],
+    "gear_links": [],
+    "move_limit": 2,
+    "moves": [
+      [
+        1,
+        1
+      ],
+      [
+        2,
+        1
+      ]
+    ],
+    "expected": [
+      {
+        "remaining": [
+          0,
+          2
+        ],
+        "steps": [
+          0,
+          0,
+          0
+        ],
+        "frozen": [
+          2
+        ]
+      },
+      {
+        "remaining": [],
+        "steps": [
+          0,
+          0,
+          0
+        ],
+        "frozen": []
+      }
+    ]
+  },
+  {
+    "name": "the key frees the lock in a separate wave",
+    "rings": [
+      {
+        "center": [
+          0,
+          0
+        ],
+        "radius": 5,
+        "gaps": [
+          [
+            340,
+            52
+          ]
+        ],
+        "step": 0
+      },
+      {
+        "center": [
+          6,
+          0
+        ],
+        "radius": 5,
+        "gaps": [],
+        "step": 0,
+        "lock": 0
+      }
+    ],
+    "gear_links": [
+      [
+        0,
+        1
+      ]
+    ],
+    "move_limit": 2,
+    "moves": [
+      [
+        1,
+        1
+      ],
+      [
+        0,
+        1
+      ]
+    ],
+    "expected": [
+      null,
+      {
+        "remaining": [],
+        "steps": [
+          0,
+          0
+        ],
+        "frozen": []
+      }
+    ]
+  }
+]

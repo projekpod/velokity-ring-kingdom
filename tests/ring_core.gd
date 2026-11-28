@@ -112,7 +112,7 @@ static func _cascade_fixture() -> Puzzle:
 
 static func _test_catalog(check: Callable) -> void:
 	var levels := Catalog.load_levels()
-	check.call(levels.size() == 60, "Catalog contains all 60 levels")
+	check.call(levels.size() == 100, "Catalog contains all 100 levels")
 	for level: Dictionary in levels:
 		var puzzle := Catalog.create_puzzle(level)
 		var played_all := puzzle.status == Puzzle.Status.PLAYING

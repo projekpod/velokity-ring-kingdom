@@ -55,7 +55,13 @@ func use_key(ring: int) -> bool:
 	if not puzzle.align_key(ring):
 		return false
 	used_booster = true
-	_keep_booster_release(ring)
+	if ring in puzzle.pending:
+		_keep_booster_release(ring)
+	else:
+		for previous in _history:
+			previous.frozen[ring] = 0
+			if puzzle.rings[ring].unsealed:
+				previous.unsealed[ring] = 1
 	return true
 
 

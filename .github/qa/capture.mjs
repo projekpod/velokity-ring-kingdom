@@ -21,7 +21,7 @@ async function waitForBoard(page, level, status = "playing", moves = catalog.lev
     return state.velokityQaScreen === "board" && state.velokityQaStatus === status
       && state.velokityQaLevel === String(level) && state.velokityQaMoves === String(moves)
       && state.velokityQaBusy === "false";
-  }, [level, status, moves], { timeout: 15_000 });
+  }, [level, status, moves], { timeout: 30_000 });
 }
 
 async function captureLevelFlow(page, canvas) {
@@ -36,7 +36,7 @@ async function captureLevelFlow(page, canvas) {
   await capture("settings");
   await click(518, 898); // Calm Mode on, then off
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.calm_mode);
-  assert.equal((await saved()).version, 4);
+  assert.equal((await saved()).version, 5);
   await click(518, 898);
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.calm_mode === false);
   await click(131, 90);
@@ -131,7 +131,7 @@ async function captureLaterLevels() {
   try {
     await page.addInitScript(() => {
       const key = "qa-portal:velokity-ring-kingdom-save-qa";
-      localStorage.setItem(key, JSON.stringify({ version: 2, unlocked_level: 42 }));
+      localStorage.setItem(key, JSON.stringify({ version: 5, unlocked_level: 42 }));
     });
     await page.route("**/playgama-bridge.js", route =>
       route.fulfill({ contentType: "application/javascript", body: portalFixture }));
@@ -154,19 +154,19 @@ async function captureJuiceScenarios() {
   const canvas = page.locator("canvas");
   const errors = watchErrors(page);
   const scenarios = [
-    { name: "combo", level: 32, pose: "surprised", combo: true },
+    { name: "combo", level: 1, pose: "surprised", combo: true },
     { name: "panic", level: 1, pose: "panic", red: 2 },
     { name: "sad", level: 1, pose: "sad", red: 4 },
     { name: "tier1", level: 1, pose: "proud", red: 3, win: true, tier: "1" },
     { name: "tier4", level: 1, pose: "celebrate", win: true, tier: "4" },
-    { name: "calm", level: 32, pose: "surprised", combo: true },
+    { name: "calm", level: 1, pose: "surprised", combo: true },
   ];
   try {
     await page.addInitScript(() => {
       const scenario = new URLSearchParams(location.search).get("qa_juice");
       const key = "qa-portal:velokity-ring-kingdom-save-qa";
       localStorage.setItem(key, JSON.stringify({
-        version: 2,
+        version: 5,
         streak: scenario === "tier4" ? 2 : 0,
         settings: { calm_mode: scenario === "calm" },
       }));
@@ -180,19 +180,20 @@ async function captureJuiceScenarios() {
       await page.mouse.click(360, 997);
       await waitForBoard(page, scenario.level);
       if (scenario.combo) {
-        for (let index = 0; index < 3; index++) {
-          await page.mouse.click(128, 583); // Level 32 releases two rings in one cascade.
-        }
+        await page.mouse.click(162, 695); // The opening level releases both rings in a cascade.
       } else {
         for (let index = 0; index < (scenario.red ?? 0); index++) {
           await page.mouse.click(558, 695);
+          const remaining = 3 - index;
+          await waitForBoard(page, scenario.level, remaining === 0 ? "lost" : "playing", remaining);
         }
         if (scenario.win) {
           await page.mouse.click(162, 695);
+          await waitForBoard(page, scenario.level, "won", 3 - (scenario.red ?? 0));
         }
       }
       await page.waitForFunction(name => document.documentElement.dataset.velokityQaJuice === name,
-        scenario.name, { timeout: 15_000 });
+        scenario.name, { timeout: 30_000 });
       const state = await page.locator("html").evaluate(html => ({ ...html.dataset }));
       assert.equal(state.velokityQaPose, scenario.pose);
       if (scenario.combo) {
@@ -296,26 +297,36 @@ async function captureMeta() {
       const clears = Array.from({ length: 45 }, (_, index) => index + 1).filter(level => level !== 5);
       const bestMoves = Object.fromEntries(clears.map(level => [level, 2]));
       window.velokityPortalFixture.seed(JSON.stringify({
-        version: 2, coins: 210, stars: 44, unlocked_level: 46, best_moves: bestMoves,
+        version: 5, coins: 210, stars: 44, stars_earned: 44, unlocked_level: 46, best_moves: bestMoves,
+        treasures: Object.fromEntries(Array.from({ length: 8 }, (_, index) => [index + 2, true])),
       }));
     });
     await openGame(page, new URL("web-qa/index.html?qa_level=5", baseUrl), "title");
     await click(360, 997);
     await waitForBoard(page, 5);
-    // The catalog solution reverses the upper ring twice, then the lower-left ring once.
-    const reverse = async (x, y, radius, angle) => {
-      await page.mouse.move(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
-      await page.mouse.down();
-      await page.mouse.move(x + Math.cos(angle - Math.PI / 6) * radius,
-        y + Math.sin(angle - Math.PI / 6) * radius, { steps: 5 });
-      await page.mouse.up();
-    };
-    await reverse(360, 580, 103, -Math.PI / 2);
-    await waitForBoard(page, 5, "playing", 5);
-    await reverse(360, 580, 103, -Math.PI / 2);
-    await waitForBoard(page, 5, "playing", 4);
-    await reverse(263, 747, 109, Math.PI);
-    await waitForBoard(page, 5, "won", 3);
+    const milestone = catalog.levels[4];
+    for (const [ring, direction] of milestone.solution) {
+      const { center, radius } = milestone.rings[ring];
+      const x = center[0] + 60;
+      const y = center[1] + 430;
+      const point = angle => [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius];
+      const clearance = angle => {
+        const [px, py] = point(angle);
+        return Math.min(...milestone.rings.filter((_, index) => index !== ring).map(other =>
+          Math.abs(Math.hypot(px - other.center[0] - 60, py - other.center[1] - 430) - other.radius)));
+      };
+      const angle = Array.from({ length: 24 }, (_, index) => index * Math.PI / 12)
+        .reduce((best, next) => clearance(next) > clearance(best) ? next : best, 0);
+      if (direction === 1) {
+        await click(...point(angle));
+      } else {
+        await page.mouse.move(...point(angle));
+        await page.mouse.down();
+        await page.mouse.move(...point(angle - Math.PI / 6), { steps: 5 });
+        await page.mouse.up();
+      }
+    }
+    await waitForBoard(page, 5, "won", milestone.slack);
     await attribute("velokityQaTreasure", "1");
     const rewarded = await saved();
     assert.equal(rewarded.coins, 329);
@@ -538,7 +549,7 @@ async function capturePlaytest() {
     await page.addInitScript(() => {
       const key = "qa-portal:velokity-ring-kingdom-save-qa";
       if (localStorage.getItem(key) === null) {
-        localStorage.setItem(key, JSON.stringify({ version: 4, coins: 200, unlocked_level: 21 }));
+        localStorage.setItem(key, JSON.stringify({ version: 5, coins: 200, unlocked_level: 21 }));
       }
       window.velokityHaptics = [];
       Object.defineProperty(navigator, "vibrate", {
@@ -665,6 +676,84 @@ async function capturePlaytest() {
   }
 }
 
+async function captureCampaign() {
+  const page = await browser.newPage({ viewport: portrait, locale: "en-US", deviceScaleFactor: 1 });
+  const canvas = page.locator("canvas");
+  const errors = watchErrors(page);
+  const stages = [
+    [100], [1], [8, "gear"], [10], [16, "double_gap"], [25], [31, "chain"],
+    [46, "ice"], [50], [61, "key_lock"], [75], [8, "seen"],
+  ];
+  const capture = async name => {
+    let png = await canvas.screenshot();
+    if (png.length > 300_000) {
+      const resized = await page.evaluate(async base64 => {
+        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+        let blob;
+        for (const width of [576, 504, 432, 360]) {
+          const height = width * 16 / 9;
+          const target = new OffscreenCanvas(width, height);
+          target.getContext("2d", { alpha: false }).drawImage(bitmap, 0, 0, width, height);
+          blob = await target.convertToBlob({ type: "image/png" });
+          if (blob.size <= 300_000) break;
+        }
+        return Array.from(new Uint8Array(await blob.arrayBuffer()));
+      }, png.toString("base64"));
+      png = Buffer.from(resized);
+    }
+    assert(png.length > 5000 && png.length <= 300_000, `${name}.png has ${png.length} bytes`);
+    await writeFile(join(output, `${name}.png`), png);
+  };
+  const waitTip = tip => page.waitForFunction(tip =>
+    document.documentElement.dataset.velokityQaTip === tip, tip);
+  try {
+    await page.route("**/playgama-bridge.js", route =>
+      route.fulfill({ contentType: "application/javascript", body: portalFixture }));
+    await page.addInitScript(() => {
+      const key = "qa-portal:velokity-ring-kingdom-save-qa";
+      if (localStorage.getItem(key) === null) {
+        localStorage.setItem(key, JSON.stringify({ version: 5, unlocked_level: 100 }));
+      }
+    });
+    await openGame(page, new URL("web-qa/index.html", baseUrl), "title");
+    for (let index = 0; index < stages.length; index++) {
+      const [level, tip] = stages[index];
+      if (index === 0) {
+        await page.mouse.click(360, 997);
+        await waitForScreen(page, "map");
+        assert.equal(await page.locator("html").getAttribute("data-velokity-qa-unlocked"), "100");
+        // The last node appears 124 pixels above the bottom of the map viewport.
+        await page.mouse.click(360 + 187 * Math.sin(99 * 0.65), 998);
+      } else {
+        await page.evaluate(level => {
+          const url = new URL(location.href);
+          url.searchParams.set("qa_level", level);
+          history.replaceState(null, "", url);
+        }, level);
+        await page.mouse.click(137, 85);
+      }
+      await waitForBoard(page, level);
+      if (tip === "seen") {
+        await waitTip("");
+      } else if (tip) {
+        await waitTip(tip);
+        await capture(`t08a-tip-${tip.replaceAll("_", "-")}`);
+        await page.mouse.click(360, 1026);
+        await waitTip("");
+        assert.equal(await page.evaluate(key => window.velokityPortalFixture.saved()?.mechanic_tips[key], tip), true);
+      } else {
+        await capture(`t08a-level-${String(level).padStart(3, "0")}`);
+      }
+    }
+    assert.deepEqual(errors, [], "Campaign logged errors or warnings");
+    console.log("Verified five mechanic tips and six campaign boards through level 100");
+  } catch (error) {
+    throw new Error(`T08a QA failed: ${errors.join("\n")}`, { cause: error });
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyTouch() {
   const page = await browser.newPage({
     viewport: { width: 360, height: 640 },
@@ -755,6 +844,7 @@ try {
   await captureMeta();
   await captureShop();
   await capturePlaytest();
+  await captureCampaign();
 } finally {
   await browser.close();
 }

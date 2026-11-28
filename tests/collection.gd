@@ -24,11 +24,11 @@ static func _test_migration(check: Callable) -> void:
 	for level in range(1, 46):
 		legacy.best_moves[str(level)] = 2
 	var data := SaveSchema.migrate(legacy)
-	check.call(data.version == 4 and data.stars == 45 and data.stars_earned == 45 and data.stars_spent == 0
+	check.call(data.version == 5 and data.stars == 45 and data.stars_earned == 45 and data.stars_spent == 0
 			and data.castle.is_empty(), "V2 migration preserves unspent stars and starts the castle empty")
-	check.call(data.best_moves == legacy.best_moves and data.unlocked_level == 46 and data.streak == 8
-			and data.settings.calm_mode and data.retry_levels == {"46": true},
-			"V2 migration preserves progression and preferences")
+	check.call(data.best_moves.is_empty() and data.unlocked_level == 1 and data.streak == 0
+			and data.settings.calm_mode and data.retry_levels.is_empty(),
+			"V2 replaces campaign progress and preserves preferences")
 	check.call(data.treasures.size() == 9 and Collection.collected_on_page(data.treasures, 0) == 9
 			and Collection.collected_on_page(data.treasures, 1) == 0 and data.coins == 160
 			and data.boosters == {"rewind": 2, "key": 4, "hammer": 1},

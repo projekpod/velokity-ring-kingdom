@@ -6,7 +6,8 @@ from math import degrees, dist, hypot, isfinite, radians
 from pathlib import Path
 from time import perf_counter
 
-from ring_solver import Puzzle, crossing_angles, minimum_clearance, rings_from_level
+from level_patterns import PATTERNS, matches
+from ring_solver import Puzzle, SearchBudgetExceeded, crossing_angles, minimum_clearance, rings_from_level
 
 CATALOG = Path(__file__).resolve().parents[1] / "data" / "levels" / "catalog.json"
 BOARD_WIDTH = 600
@@ -14,7 +15,9 @@ BOARD_HEIGHT = 530
 EDGE_MARGIN = 24
 RING_STROKE_RADIUS = 17
 GAP_CLEARANCE = radians(3)
-LEVEL_COUNT = 60
+LEVEL_COUNT = 100
+INTRO = {"gear": 8, "double_gap": 16, "chain": 31, "ice": 46, "key_lock": 61}
+CHAPTER_RANGES = ((1, 4), (3, 6), (5, 8), (6, 10), (8, 12))
 
 
 def require(condition, message):
@@ -42,16 +45,41 @@ def inside_board(ring):
     return reach <= x <= BOARD_WIDTH - reach and reach <= y <= BOARD_HEIGHT - reach
 
 
+def mechanics(level):
+    rings = level["rings"]
+    return {
+        "gear": bool(level["gear_links"]),
+        "double_gap": any(len(ring["gaps"]) == 2 for ring in rings),
+        "chain": any(ring.get("chain") for ring in rings),
+        "ice": any(ring.get("ice") for ring in rings),
+        "key_lock": any("lock" in ring for ring in rings),
+    }
+
+
 def validate_level(level, number_in_catalog, layouts):
     require(type(level["id"]) is int and level["id"] == number_in_catalog, "wrong level ID")
-    require(isinstance(level["rings"], list) and 2 <= len(level["rings"]) <= 5, "expected 2–5 rings")
-    for ring in level["rings"]:
-        center, radius, gap, step = (ring[key] for key in ("center", "radius", "gap", "step"))
+    require(level["pattern"] in PATTERNS, "invalid layout pattern")
+    specs = level["rings"]
+    require(isinstance(specs, list) and 2 <= len(specs) <= 8, "expected 2–8 rings")
+    for index, ring in enumerate(specs):
+        center, radius, gaps, step = (ring[key] for key in ("center", "radius", "gaps", "step"))
         require(isinstance(center, list) and len(center) == 2 and all(map(number, center)), "invalid center")
-        require(number(radius) and radius > 0, "invalid radius")
-        require(isinstance(gap, list) and len(gap) == 2 and all(map(number, gap))
-                and 0 <= gap[0] < 360 and 0 < gap[1] < 360, "invalid gap arc in degrees")
+        require(number(radius) and 60 <= radius <= 120, "radius must be 60–120 px")
+        require(isinstance(gaps, list) and 1 <= len(gaps) <= 2, "expected one or two gaps")
+        for gap in gaps:
+            require(isinstance(gap, list) and len(gap) == 2 and all(map(number, gap))
+                    and 0 <= gap[0] < 360 and 40 <= gap[1] <= 110, "invalid 40–110° gap arc")
+        if len(gaps) == 2:
+            separation = (gaps[1][0] - gaps[0][0]) % 360
+            require(gaps[0][1] < separation < 360 - gaps[1][1], "gaps overlap or touch")
         require(type(step) is int and 0 <= step < 12, "invalid starting step")
+        chain = ring.get("chain", [])
+        require(isinstance(chain, list) and len(chain) <= 2
+                and all(type(other) is int and 0 <= other < len(specs) and other != index for other in chain)
+                and len(set(chain)) == len(chain), "invalid chain endpoints")
+        lock = ring.get("lock", -1)
+        require(type(lock) is int and (lock == -1 or 0 <= lock < len(specs) and lock != index), "invalid key index")
+        require(type(ring.get("ice", False)) is bool, "invalid ice flag")
 
     rings = rings_from_level(level)
     require(all(map(inside_board, rings)), "ring violates the 24 px board margin")
@@ -66,6 +94,7 @@ def validate_level(level, number_in_catalog, layouts):
     require(clearance >= GAP_CLEARANCE, f"gap-edge clearance is {degrees(clearance):.3f}°, needs ≥3°")
     signature = layout_signature(rings)
     require(signature not in layouts, f"same layout as level {layouts.get(signature)}")
+    require(matches(level["pattern"], rings), "ring arrangement does not match the declared pattern")
 
     links = level["gear_links"]
     require(isinstance(links, list), "invalid gear list")
@@ -76,42 +105,38 @@ def validate_level(level, number_in_catalog, layouts):
         key = tuple(pair)
         require(key not in unique_links, "duplicate gear link")
         unique_links.add(key)
+    for name, active in mechanics(level).items():
+        if number_in_catalog <= INTRO[name]:
+            require(active == (number_in_catalog == INTRO[name]), f"{name} must debut at level {INTRO[name]}")
 
     puzzle = Puzzle(rings, links, crossings)
     require(puzzle.initial == puzzle.settled_initial, "rings release before the first move")
     limit, optimum, slack = (level[key] for key in ("move_limit", "optimum", "slack"))
-    require(all(type(value) is int for value in (limit, optimum, slack))
-            and 1 <= optimum <= 12 and 1 <= slack <= 3, "invalid move budget")
+    chapter = (number_in_catalog - 1) // 20
+    low, high = CHAPTER_RANGES[chapter]
+    require(all(type(value) is int for value in (limit, optimum, slack)) and low <= optimum <= high,
+            "invalid chapter move budget")
+    require(slack == (3 if chapter == 0 else 2 if chapter < 3 else 1), "incorrect slack for chapter")
     require(limit == optimum + slack, "move limit must equal optimum + slack")
-    path = puzzle.solve(limit)
-    require(path is not None, "puzzle cannot be solved within the move limit")
-    require(len(path) == optimum, f"BFS optimum is {len(path)}, catalog says {optimum}")
-
+    try:
+        path = puzzle.solve(optimum, budget=4000)
+    except SearchBudgetExceeded as error:
+        raise ValueError("A* exceeds expansion budget") from error
+    require(path is not None and len(path) == optimum, "catalog optimum does not match A*")
     solution = level["solution"]
     require(isinstance(solution, list) and len(solution) == optimum, "missing optimal solution")
     for move in solution:
         require(isinstance(move, list) and len(move) == 2 and all(type(value) is int for value in move)
                 and 0 <= move[0] < len(rings) and move[1] in (-1, 1), "invalid solution move")
-    require(puzzle.replay(solution, optimum), "stored optimal solution does not win")
-    difficulty = level["difficulty"]
-    for key, expected in (("optimum", optimum), ("ring_count", len(rings)), ("gear_count", len(links))):
-        require(type(difficulty[key]) is int and difficulty[key] == expected, f"incorrect difficulty {key}")
-    ratio = difficulty["random_win_ratio"]
-    require(number(ratio) and ratio == puzzle.random_win_ratio(limit, number_in_catalog),
-            "incorrect random-win ratio")
-
-    if number_in_catalog <= 5:
-        require(len(rings) <= 3 and optimum <= 3 and slack == 3, "invalid tutorial difficulty")
-    if number_in_catalog <= 8:
-        require(bool(links) == (number_in_catalog == 8), "gear links must debut at level 8")
+    require(puzzle.replay(solution, limit), "stored optimal solution does not win")
     layouts[signature] = number_in_catalog
     return clearance
 
 
 def validate_catalog(catalog):
-    require(type(catalog["version"]) is int and catalog["version"] == 2, "expected schema version 2")
+    require(type(catalog["version"]) is int and catalog["version"] == 3, "expected schema version 3")
     levels = catalog["levels"]
-    require(isinstance(levels, list) and len(levels) == LEVEL_COUNT, "expected 60 levels")
+    require(isinstance(levels, list) and len(levels) == LEVEL_COUNT, "expected 100 levels")
     layouts = {}
     clearances = []
     for index, level in enumerate(levels, 1):
@@ -119,9 +144,23 @@ def validate_catalog(catalog):
             clearances.append(validate_level(level, index, layouts))
         except (KeyError, TypeError, ValueError) as error:
             raise ValueError(f"Level {index}: {error}") from error
-    require(10 <= levels[-1]["optimum"] <= 12 and levels[-1]["slack"] == 1, "invalid finale difficulty")
-    require(all(current["slack"] <= previous["slack"] for previous, current in zip(levels, levels[1:])),
-            "slack must not increase")
+    require({level["pattern"] for level in levels} == set(PATTERNS), "catalog must cover every layout pattern")
+    require({len(level["rings"]) for level in levels} == set(range(2, 9)), "catalog must cover counts 2–8")
+    require(sum(len(level["rings"]) >= 6 for level in levels[:23]) >= 2,
+            "the opening 23 levels need at least two boards with six or more rings")
+    opening_widths = {width for level in levels[:23] for ring in level["rings"] for _, width in ring["gaps"]}
+    require(len(opening_widths) >= 6, "the opening 23 levels need varied gap widths")
+    require(sum(len({ring["radius"] for ring in level["rings"]}) > 1 for level in levels) >= 30,
+            "at least 30% of levels must use mixed radii")
+    for start in range(LEVEL_COUNT - 9):
+        require(len({level["pattern"] for level in levels[start:start + 10]}) >= 4,
+                f"levels {start + 1}–{start + 10} have fewer than four layouts")
+    for previous, current in zip(levels, levels[1:]):
+        require((previous["pattern"], len(previous["rings"])) != (current["pattern"], len(current["rings"])),
+                "consecutive levels have the same layout and ring count")
+    for index in range(4, LEVEL_COUNT, 5):
+        require(levels[index]["optimum"] < levels[index - 1]["optimum"], f"level {index + 1} must be a breather")
+    require(any(sum(mechanics(level).values()) >= 4 for level in levels[61:]), "missing combined mechanics")
     return min(clearances)
 
 
@@ -131,7 +170,7 @@ def main():
         minimum = validate_catalog(json.loads(CATALOG.read_text(encoding="utf-8")))
     except (KeyError, OSError, TypeError, ValueError) as error:
         raise SystemExit(f"Invalid catalog: {error}") from error
-    print(f"Verified {LEVEL_COUNT} schema-2 levels with BFS in {perf_counter() - start:.2f}s "
+    print(f"Verified {LEVEL_COUNT} schema-3 levels with A* in {perf_counter() - start:.2f}s "
           f"(minimum gap-edge clearance {degrees(minimum):.3f}°).")
 
 

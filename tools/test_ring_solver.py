@@ -1,7 +1,9 @@
+import json
 import unittest
+from pathlib import Path
 from math import atan2, dist, radians
 
-from ring_solver import Puzzle, Ring, covers, crossing_angles, crossing_points, minimum_clearance
+from ring_solver import Puzzle, Ring, covers, crossing_angles, crossing_points, minimum_clearance, rings_from_level
 
 
 def ring(x, y, radius, start=0, width=0, step=0):
@@ -53,7 +55,7 @@ class RingSolverTest(unittest.TestCase):
         state = puzzle.turn(state, 1, -1)
         self.assertEqual([puzzle.step_at(state, i) for i in range(4)], [1, 10, 1, 11])
 
-    def test_bfs_cascades_on_final_move_and_rejects_losing_paths(self):
+    def test_astar_cascades_on_final_move_and_rejects_losing_paths(self):
         puzzle = Puzzle(
             (ring(154, 253, 108, -38, 76, 10), ring(300, 143, 103, -38, 76, 4),
              ring(446, 253, 108, -38, 76, 0), ring(300, 363, 103, -38, 76, 7)),
@@ -77,6 +79,32 @@ class RingSolverTest(unittest.TestCase):
         turned = puzzle.turn(puzzle.settled_initial, 0, 1)
         self.assertEqual(puzzle.step_at(turned, 2), 0)
         self.assertEqual(puzzle.step_at(turned, 0), 1)
+
+
+    def test_cross_engine_mechanic_cases(self):
+        path = Path(__file__).resolve().parents[1] / "data/levels/mechanic_cases.json"
+        for fixture in json.loads(path.read_text(encoding="utf-8")):
+            with self.subTest(case=fixture["name"]):
+                puzzle = Puzzle(rings_from_level(fixture), fixture["gear_links"])
+                state = puzzle.settled_initial
+                for (ring_id, direction), expected in zip(fixture["moves"], fixture["expected"], strict=True):
+                    successor = puzzle.turn(state, ring_id, direction)
+                    if expected is None:
+                        self.assertIsNone(successor)
+                        continue
+                    state = successor
+                    self.assertEqual(list(puzzle.active[puzzle.remaining(state)]), expected["remaining"])
+                    self.assertEqual(list(puzzle.active[puzzle.frozen(state)]), expected["frozen"])
+                    self.assertEqual([puzzle.step_at(state, i) for i in range(puzzle.count)], expected["steps"])
+
+    def test_lock_blocks_gear_rotation_until_key_is_removed(self):
+        frozen = Ring((6, 0), 5, (), ice=True)
+        locked = Ring((12, 0), 5, (), lock=0)
+        puzzle = Puzzle((ring(0, 0, 5), frozen, locked), ((0, 1), (0, 2)))
+        state = puzzle.turn(puzzle.settled_initial, 0, 1)
+        self.assertEqual(puzzle.step_at(state, 2), 0)
+        self.assertIsNone(puzzle.turn(state, 2, 1))
+        self.assertEqual(puzzle.frozen(state), 0b010)
 
 
 if __name__ == "__main__":

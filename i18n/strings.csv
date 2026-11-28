@@ -139,3 +139,15 @@ JUICE_TIER_3,Perfect,Sempurna
 JUICE_TIER_4,Royal!,Agung!
 SETTINGS_VIBRATION_HELP,Feel turns and wins.,Rasakan putaran dan kemenangan.
 SETTINGS_CALM_HELP,Less motion and no vibration.,Animasi lebih ringan tanpa getar.
+MECHANIC_OK,Let's play,Mulai main
+MECHANIC_GEAR,Gear Links,Roda Gigi
+MECHANIC_GEAR_TIP,Turn one linked ring to turn its partner one step the other way.,Putar satu ring untuk memutar pasangannya satu langkah ke arah sebaliknya.
+MECHANIC_DOUBLE_GAP,Double Gaps,Dua Celah
+MECHANIC_DOUBLE_GAP_TIP,Either gap can cover a crossing. Check that every neighboring ring has a crossing covered.,Pakai salah satu dari dua celah untuk menutup satu titik silang pada tiap ring tetangga.
+MECHANIC_CHAIN,Chains,Rantai
+MECHANIC_CHAIN_TIP,A chained ring stays until all the rings attached to its chain are gone.,Ring berantai baru lepas setelah semua ring yang terikat padanya hilang.
+MECHANIC_ICE,Ice,Es
+MECHANIC_ICE_TIP,Tap the frozen ring to crack its ice. This costs one move. Frozen rings cannot turn even with gears.,Ketuk ring beku untuk memecahkan es dengan satu langkah. Roda gigi juga tidak bisa memutar ring beku.
+MECHANIC_KEY_LOCK,Key and Lock,Kunci dan Gembok
+MECHANIC_KEY_LOCK_TIP,Free the ring marked with a key to unlock its partner. The locked ring cannot turn before that.,Lepaskan ring beremblem kunci untuk membuka pasangannya. Ring bergembok belum bisa diputar.
+MECHANIC_LOCKED,Free the ring marked with the key first.,Lepaskan dulu ring beremblem kunci.

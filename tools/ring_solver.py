@@ -1,6 +1,7 @@
-"""Exact breadth-first search for the rules in scripts/rings/ring_puzzle.gd."""
+"""Exact A* for the rules in scripts/rings/ring_puzzle.gd."""
 
-from collections import deque
+from functools import lru_cache
+from heapq import heappop, heappush
 from dataclasses import dataclass
 from math import atan2, hypot, pi, radians, sqrt, tau
 from random import Random
@@ -9,6 +10,11 @@ STEP_COUNT = 12
 STEP_ANGLE = tau / STEP_COUNT
 GAP_EPSILON = 0.000001
 RANDOM_TRIALS = 1024
+IMPOSSIBLE = 10_000
+
+
+class SearchBudgetExceeded(Exception):
+    """A candidate exceeds the generator or checker expansion budget."""
 
 
 @dataclass(frozen=True)
@@ -17,6 +23,9 @@ class Ring:
     radius: float
     gaps: tuple  # (start, sweep), in radians
     step: int = 0
+    chain: tuple = ()
+    ice: bool = False
+    lock: int = -1
 
 
 def angle_difference(first, second):
@@ -72,7 +81,8 @@ def minimum_clearance(rings, crossings):
 def rings_from_level(level):
     return [
         Ring(tuple(ring["center"]), ring["radius"],
-             (tuple(map(radians, ring["gap"])),), ring["step"])
+             tuple(tuple(map(radians, gap)) for gap in ring["gaps"]), ring["step"],
+             tuple(ring.get("chain", ())), ring.get("ice", False), ring.get("lock", -1))
         for ring in level["rings"]
     ]
 
@@ -85,94 +95,159 @@ class Puzzle:
         self.all_rings = (1 << self.count) - 1
         self.shifts = tuple(4 * index for index in range(self.count))
         self.bits = tuple(1 << index for index in range(self.count))
-        rotations = sum((ring.step % STEP_COUNT) << shift for ring, shift in zip(rings, self.shifts))
-        self.initial = (self.all_rings << self.rotation_bits) | rotations
-
+        self.packed_masks = tuple(
+            sum(15 << shift for bit, shift in zip(self.bits, self.shifts) if mask & bit)
+            for mask in range(1 << self.count)
+        )
+        self.ice = sum(bit for bit, ring in zip(self.bits, rings) if ring.ice)
+        self.locks = tuple(1 << ring.lock if ring.lock >= 0 else 0 for ring in rings)
+        self.dependencies = tuple(
+            sum(1 << other for other in ring.chain) | lock for ring, lock in zip(rings, self.locks)
+        )
         crossings = crossing_angles(rings) if crossings is None else crossings
-        # A table lookup gives the neighbors still blocking each ring at each step.
         self.blockers = tuple(
             tuple(sum(1 << neighbor for neighbor, angles in neighbors.items()
                       if not any(covers(ring, angle, step) for angle in angles))
                   for step in range(STEP_COUNT))
             for ring, neighbors in zip(rings, crossings)
         )
+        self.neighbors = tuple(sum(1 << neighbor for neighbor in row) for row in crossings)
         gears = [[] for _ in rings]
         for first, second in gear_links:
             gears[first].append(second)
             gears[second].append(first)
         self.gears = tuple(tuple(partners) for partners in gears)
+        self.scale = 1 + max(map(len, self.gears), default=0)
+        self.weight = tuple(1 if partners else self.scale for partners in self.gears)
         self.active = tuple(
             tuple(index for index, bit in enumerate(self.bits) if active & bit)
             for active in range(1 << self.count)
         )
-        self.settled_initial = self.settle(self.initial, self.all_rings)
+        self.initial = self.state_for([ring.step for ring in rings])
+        self.settled_initial = self.settle(self.initial)
+        self._costs = [{} for _ in rings]
+
+    def state_for(self, steps):
+        rotations = sum((step % STEP_COUNT) << shift for step, shift in zip(steps, self.shifts))
+        return (self.ice << (self.rotation_bits + self.count)) | (self.all_rings << self.rotation_bits) | rotations
 
     def remaining(self, state):
-        return state >> self.rotation_bits
+        return (state >> self.rotation_bits) & self.all_rings
+
+    def frozen(self, state):
+        return state >> (self.rotation_bits + self.count)
 
     def step_at(self, state, ring):
         return (state >> self.shifts[ring]) & 15
 
-    def settle(self, state, candidates):
-        active = state >> self.rotation_bits
+    def settle(self, state, candidates=None):
+        active = self.remaining(state)
+        frozen = self.frozen(state)
+        candidates = active if candidates is None else candidates
         while candidates:
             wave = 0
-            for ring in self.active[candidates]:
-                shift = self.shifts[ring]
-                if not (self.blockers[ring][(state >> shift) & 15] & active):
+            for ring in self.active[candidates & ~frozen]:
+                if not ((self.blockers[ring][self.step_at(state, ring)] | self.dependencies[ring]) & active):
                     wave |= self.bits[ring]
             if not wave:
                 break
-            # Compute the whole wave at once, then check every survivor.
             active ^= wave
-            state ^= wave << self.rotation_bits
-            for ring in self.active[wave]:
-                state &= ~(15 << self.shifts[ring])
+            state &= ~((wave << self.rotation_bits) | self.packed_masks[wave])
             candidates = active
         return state
 
+    def legal(self, state, ring):
+        active = self.remaining(state)
+        return bool(active & self.bits[ring]) and not self.locks[ring] & active
+
     def turn(self, state, ring, direction):
-        """Apply a legal one-step turn to a settled state and resolve its waves."""
-        active = state >> self.rotation_bits
+        """Return the settled successor, or None for an unavailable action."""
+        if not 0 <= ring < self.count or direction not in (-1, 1) or not self.legal(state, ring):
+            return None
+        active = self.remaining(state)
+        frozen = self.frozen(state)
+        bit = self.bits[ring]
+        if frozen & bit:
+            return self.settle(state ^ (bit << (self.rotation_bits + self.count)), bit)
         shift = self.shifts[ring]
-        previous = (state >> shift) & 15
-        current = (previous + direction) % STEP_COUNT
-        state += (current - previous) << shift
-        candidates = self.bits[ring]
-        for gear in self.gears[ring]:
-            bit = self.bits[gear]
-            if active & bit:
-                shift = self.shifts[gear]
-                previous = (state >> shift) & 15
+        previous = self.step_at(state, ring)
+        state += ((previous + direction) % STEP_COUNT - previous) << shift
+        candidates = bit
+        for partner in self.gears[ring]:
+            bit = self.bits[partner]
+            if (active & ~frozen & bit) and not self.locks[partner] & active:
+                shift = self.shifts[partner]
+                previous = self.step_at(state, partner)
                 state += ((previous - direction) % STEP_COUNT - previous) << shift
                 candidates |= bit
-        # A turn can only start a wave at one of the rings whose gap moved.
         return self.settle(state, candidates)
 
-    def solve(self, move_limit, *, start=None):
-        """Return a shortest solution within move_limit, or None."""
-        if start is None:
-            start = self.settled_initial
-        if not start:
-            return []
-        seen = {start: None}
-        frontier = deque([(start, 0)])
+    def removal_distances(self, ring, active):
+        neighbors = active & self.neighbors[ring]
+        table = self._costs[ring]
+        if neighbors not in table:
+            allowed = [step for step, blockers in enumerate(self.blockers[ring]) if not blockers & neighbors]
+            table[neighbors] = tuple(
+                min((min(abs(step - end), STEP_COUNT - abs(step - end)) for end in allowed), default=IMPOSSIBLE)
+                for step in range(STEP_COUNT)
+            )
+        return table[neighbors]
+
+    def solve(self, move_limit, *, start=None, budget=None):
+        """Return a shortest solution within the limit using an admissible removal-order relaxation."""
+        start = self.settled_initial if start is None else start
+
+        @lru_cache(maxsize=100_000)
+        def relaxed(active, rotations):
+            # Ignore synchronization between gear partners, charging each rotation a
+            # fraction of one move so a simultaneous gear turn never costs too much.
+            if not active:
+                return 0
+            best = IMPOSSIBLE
+            for ring in self.active[active]:
+                if self.dependencies[ring] & active:
+                    continue
+                required = self.removal_distances(ring, active)[self.step_at(rotations, ring)] * self.weight[ring]
+                if required < best:
+                    rest = active ^ self.bits[ring]
+                    best = min(best, required + relaxed(rest, rotations & self.packed_masks[rest]))
+            return best
+
+        def bound(state):
+            rotations = relaxed(self.remaining(state), state & self.rotation_mask)
+            return (rotations + self.scale - 1) // self.scale + self.frozen(state).bit_count()
+
+        seen = {start: (0, None, None)}
+        frontier = [(bound(start), 0, start)]
+        expanded = 0
         while frontier:
-            state, depth = frontier.popleft()
-            if depth == move_limit:
+            estimate, negative_cost, state = heappop(frontier)
+            cost = -negative_cost
+            if estimate > move_limit:
                 break
+            if seen[state][0] != cost:
+                continue
+            if not state:
+                path = []
+                while seen[state][1] is not None:
+                    _, state, action = seen[state]
+                    path.append(action)
+                return path[::-1]
+            if cost >= move_limit:
+                continue
+            expanded += 1
+            if budget is not None and expanded > budget:
+                raise SearchBudgetExceeded
             for ring in self.active[self.remaining(state)]:
-                for direction in (1, -1):
+                directions = (1,) if self.frozen(state) & self.bits[ring] else (1, -1)
+                for direction in directions:
                     candidate = self.turn(state, ring, direction)
-                    if not candidate:
-                        path = [(ring, direction)]
-                        while seen[state] is not None:
-                            state, move = seen[state]
-                            path.append(move)
-                        return path[::-1]
-                    if candidate not in seen:
-                        seen[candidate] = (state, (ring, direction))
-                        frontier.append((candidate, depth + 1))
+                    if candidate is None or (candidate in seen and seen[candidate][0] <= cost + 1):
+                        continue
+                    priority = cost + 1 + bound(candidate)
+                    if priority <= move_limit:
+                        seen[candidate] = (cost + 1, state, (ring, direction))
+                        heappush(frontier, (priority, -(cost + 1), candidate))
         return None
 
     def replay(self, solution, move_limit):
@@ -180,10 +255,9 @@ class Puzzle:
         if len(solution) > move_limit:
             return False
         for ring, direction in solution:
-            if ring not in self.active[self.remaining(state)] or direction not in (-1, 1):
-                return False
             state = self.turn(state, ring, direction)
-        # Cascades are already settled. An empty board wins even at the limit.
+            if state is None:
+                return False
         return state == 0
 
     def random_win_ratio(self, move_limit, seed, trials=RANDOM_TRIALS):
@@ -192,9 +266,9 @@ class Puzzle:
         for _ in range(trials):
             state = self.settled_initial
             for _ in range(move_limit):
-                if not state:
+                choices = [ring for ring in self.active[self.remaining(state)] if self.legal(state, ring)]
+                if not choices:
                     break
-                ring = rng.choice(self.active[self.remaining(state)])
-                state = self.turn(state, ring, rng.choice((1, -1)))
+                state = self.turn(state, rng.choice(choices), rng.choice((1, -1)))
             wins += state == 0
         return wins / trials

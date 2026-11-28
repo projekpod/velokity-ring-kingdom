@@ -1,6 +1,6 @@
 # Velokity: Ring Kingdom
 
-A portrait fairy-tale logic puzzle for everyone. Rotate interlocked rings, reveal the royal treasure and rebuild the castle with Stars. Play opens a three-chapter kingdom map with 60 levels and saved progress. The map also opens the Castle, Treasure Album, and Shop. The bilingual title screen features King Velokity and links to Settings.
+A portrait fairy-tale logic puzzle for everyone. Rotate interlocked rings, reveal the royal treasure and rebuild the castle with Stars. Play opens a five-chapter kingdom map with 100 levels and saved progress. The map also opens the Castle, Treasure Album, and Shop. The bilingual title screen features King Velokity and links to Settings.
 
 ## Development
 
@@ -24,11 +24,13 @@ npm --prefix .github/qa exec -- playwright install chromium
 
 Serve `build/` with `python3 -m http.server --bind 127.0.0.1 8765 --directory build`, then run `node .github/qa/capture.mjs http://127.0.0.1:8765/ build/qa-screenshots` in another terminal. The Web QA preset exposes title and board state and accepts `?qa_level=20` to open a specific board through Play.
 
-The Web QA preset accepts `qa_juice=panic`, `sad`, `tier1`, or `tier4` on level 1 and `combo` or `calm` on level 32. Combine it with `qa_level` and play the corresponding sequence to hold the pose for a screenshot. The capture script prepares the streak and Calm Mode settings, plays all six scenarios, and verifies that tier 4 can be skipped.
+The Web QA preset accepts `qa_juice=panic`, `sad`, `tier1`, or `tier4` as well as `combo` and `calm` on level 1. Combine it with `qa_level` and play the corresponding sequence to hold the pose for a screenshot. The capture script prepares the streak and Calm Mode settings, plays all six scenarios, and verifies that tier 4 can be skipped.
 
 The browser QA script also builds the Throne Hall, checks the next area's unlock, wins level 5 for a treasure, and checks both Album pages. The five T06 captures are under `docs/qa/t06/`.
 
-Regenerate the deterministic schema-2 catalog with `python3 tools/generate_levels.py`. Ring arrays use board pixels for `center` and `radius`, degrees for `gap` as [start, sweep], and steps from 0 to 11 for `step`. Gear links and solution moves reference zero-based ring indices. Each solution move records its ring and direction, with 1 clockwise and −1 counterclockwise. The random-win ratio is estimated from 1,024 seeded trials per level, each choosing uniformly among the live rings and both directions until the move limit or a win.
+Regenerate the deterministic schema-3 catalog with `python3 tools/generate_levels.py`. Centers and radii use board pixels. Each ring has one or two degree pairs in `gaps` with a start and sweep. `step` runs from 0 to 11. Gear links, `chain` prerequisites, `lock` keys, and solution moves reference zero-based rings. A solution uses 1 for clockwise and −1 for counterclockwise. An action on an iced ring cracks the ice before any rotation. `check_levels.py` verifies the layout templates, difficulty curve, gap clearance, and shortest paths. Godot replays every stored solution.
+
+Gear, double gaps, chains, ice and key locks debut at levels 8, 16, 31, 46 and 61. Save v5 starts the replacement campaign at level 1 and retains balances, Castle, Album, cosmetics, and settings. The browser captures all five tips and milestone boards under `docs/qa/t08a/`.
 
 Quality gates uploads both builds and the QA screenshots. After a successful main run, the Pages job deploys the public Web build if GitHub Pages uses GitHub Actions as its source. Autopilot is inactive unless Oz configures `CODEX_AUTOPILOT_TOKEN`.
 
