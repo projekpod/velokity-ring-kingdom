@@ -9,6 +9,7 @@ const CollectionTests := preload("res://tests/collection.gd")
 const ShopTests := preload("res://tests/shop.gd")
 const PlaytestTests := preload("res://tests/playtest.gd")
 const MechanicsTests := preload("res://tests/mechanics.gd")
+const RingWeaveTests := preload("res://tests/ring_weave.gd")
 const RingFeelTests := preload("res://tests/ring_feel.gd")
 const TEST_SAVE := "user://foundation-test-save.json"
 
@@ -63,6 +64,7 @@ func _run() -> void:
 	await ShopTests.run(check, self)
 	await PlaytestTests.run(check, self)
 	MechanicsTests.run(check)
+	RingWeaveTests.run(check)
 	DirAccess.remove_absolute(TEST_SAVE)
 	save.storage_path = original_path
 	save.data = original_data

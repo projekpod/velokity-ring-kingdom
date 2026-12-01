@@ -1,6 +1,6 @@
 # Velokity: Ring Kingdom privacy notice
 
-Applies to the Web release of version 1.0.0.
+Applies to Web releases 1.0.0 and 1.0.1.
 
 ## English
 

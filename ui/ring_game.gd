@@ -92,6 +92,7 @@ var _celebration_length := 0.0
 var _celebration_elapsed := 0.0
 var _waiting_for_combo := false
 var _qa_juice := &""
+var _qa_weave := ""
 var _preview_left := -1.0
 var _background := GradientTexture2D.new()
 var _moves: Label
@@ -201,6 +202,10 @@ func _ready() -> void:
 			_qa_juice = StringName(showcase)
 			# Keep the scripted effect comparison reproducible on software renderers.
 			_juice.adaptive_effects = _qa_juice.is_empty()
+
+		var weave_phase: Variant = JavaScriptBridge.eval('new URLSearchParams(location.search).get("qa_weave")', true)
+		if weave_phase in ["drag", "slide"]:
+			_qa_weave = weave_phase
 
 	resized.connect(_place_layout)
 	Ads.banner_space_changed.connect(_place_layout)
@@ -811,7 +816,9 @@ func _process(delta: float) -> void:
 		_stage_shift = _juice.punch
 		_layout.position = _origin + _stage_shift * _stage_scale
 		queue_redraw()
-	var settled := _animate_rings(delta)
+	var settled := _animate_rings(delta if _qa_weave.is_empty() else 1.0 / 60.0)
+	if _capture_weave_frame():
+		return
 	_update_scrape()
 	if _pointer != NO_POINTER:
 		_king.activity()
@@ -827,6 +834,23 @@ func _process(delta: float) -> void:
 	_tick_mechanic_effects(delta)
 	_tick_celebration(delta)
 	_tick_preview(delta)
+
+
+func _capture_weave_frame() -> bool:
+	if _qa_weave.is_empty() or _pressed_ring < 0:
+		return false
+	var held := _pointer != NO_POINTER
+	var offset := absf(Motion.wrap_steps(_shown[_pressed_ring] - _puzzle.rings[_pressed_ring].step))
+	if offset < 0.20 or (held and _qa_weave != "drag") or (not held and (_qa_weave != "slide" or offset > 0.60)):
+		return false
+	# Retain an actual interpolated input frame for matching before/after captures.
+	Audio.set_scrape(0.0)
+	set_process(false)
+	queue_redraw()
+	var html: JavaScriptObject = JavaScriptBridge.get_interface("document").documentElement
+	html.setAttribute("data-velokity-qa-weave", _qa_weave)
+	html.setAttribute("data-velokity-qa-weave-offset", "%.4f" % offset)
+	return true
 
 
 func _exit_tree() -> void:

@@ -9,7 +9,7 @@ uniform vec4 rings[MAX_RINGS];
 uniform vec4 enamel[MAX_RINGS] : source_color;
 uniform float frozen[MAX_RINGS];
 uniform vec4 gaps[16];
-uniform vec4 crossings[28];
+uniform vec4 overlap_order[28];
 
 // Find the nearest point on the solid centerline. Each cap starts inside the
 // solid arc so its rounded tip stops at the edge of the original gap.
@@ -44,18 +44,23 @@ void fragment() {
 	vec2 point = UV * board_size;
 	vec4 layers[MAX_RINGS];
 	int depths[MAX_RINGS];
+	float contact[MAX_RINGS];
+	float shade[MAX_RINGS];
 	float shadow = 0.0;
 	int hits = 0;
-	vec4 single = vec4(0.0);
+	int single = 0;
 	for (int index = 0; index < MAX_RINGS; index++) {
 		layers[index] = vec4(0.0);
 		depths[index] = 0;
+		contact[index] = 0.0;
+		shade[index] = 1.0;
 		if (index >= ring_count) { continue; }
 		vec2 local = point - rings[index].xy;
 		float distance_to_center = length(local);
-		if (abs(distance_to_center - rings[index].z) < TUBE + 1.5) {
+		if (abs(distance_to_center - rings[index].z) < TUBE + 7.0) {
 			vec2 offset = from_centerline(index, local, distance_to_center);
 			float edge = length(offset) - TUBE;
+			contact[index] = (1.0 - smoothstep(0.0, 7.0, edge)) * 0.27 * enamel[index].a;
 			float alpha = (1.0 - smoothstep(-0.65, 0.85, edge)) * enamel[index].a;
 			if (alpha > 0.0) {
 				vec3 metal = paint(enamel[index].rgb, offset);
@@ -69,7 +74,7 @@ void fragment() {
 				}
 				layers[index] = vec4(metal, alpha);
 				hits++;
-				single = layers[index];
+				single = index;
 			}
 		}
 		vec2 shadow_point = local - vec2(3.0, 8.0);
@@ -80,34 +85,45 @@ void fragment() {
 		}
 	}
 
-	vec4 composed = vec4(vec3(0.04, 0.027, 0.055) * min(shadow, 0.64), min(shadow, 0.64));
-	if (hits <= 1) {
-		composed = vec4(single.rgb * single.a, single.a) + composed * (1.0 - single.a);
-	} else {
-		// The existing crossing convention gives the first ring the first
-		// crossing and the second ring the other. Only shared pixels are sorted.
+	// Each plane only separates disjoint lenses. CPU setup resolves any
+	// cyclic triple for the complete tubes before gap rotation is considered.
+	if (hits > 0) {
 		for (int first = 0; first < MAX_RINGS - 1; first++) {
-			if (layers[first].a <= 0.0) { continue; }
+			if (contact[first] <= 0.0) { continue; }
 			for (int second = first + 1; second < MAX_RINGS; second++) {
-				if (layers[second].a <= 0.0) { continue; }
+				if (contact[second] <= 0.0) { continue; }
+				bool a = layers[first].a > 0.0;
+				bool b = layers[second].a > 0.0;
+				if (!a && !b) { continue; }
 				int pair = first * (2 * MAX_RINGS - first - 1) / 2 + second - first - 1;
-				vec4 cross_at = crossings[pair];
-				vec2 left = point - cross_at.xy;
-				vec2 right = point - cross_at.zw;
-				if (dot(left, left) < dot(right, right)) {
-					depths[first]++;
-				} else {
-					depths[second]++;
+				vec4 order = overlap_order[pair];
+				float side = dot(order.xy, point) + order.z;
+				bool first_over = side >= 0.0;
+				if (a && b) {
+					depths[first_over ? first : second]++;
 				}
+				int under = first_over ? second : first;
+				int over = first_over ? first : second;
+				// Contact shadows can extend beyond a tube's coverage. Fade at
+				// the split so the penumbra also stays continuous.
+				float fade = order.x == 0.0 && order.y == 0.0 ? 1.0 : smoothstep(0.0, 3.0, abs(side));
+				shade[under] *= 1.0 - contact[over] * fade;
 			}
 		}
+	}
+
+	vec4 composed = vec4(vec3(0.04, 0.027, 0.055) * min(shadow, 0.64), min(shadow, 0.64));
+	if (hits == 1) {
+		vec4 layer = layers[single];
+		composed = vec4(layer.rgb * shade[single] * layer.a, layer.a) + composed * (1.0 - layer.a);
+	} else if (hits > 1) {
 		for (int depth = 0; depth < MAX_RINGS; depth++) {
-			if (depth >= ring_count) { break; }
+			if (depth >= hits) { break; }
 			for (int index = 0; index < MAX_RINGS; index++) {
 				if (index >= ring_count) { break; }
-				if (depths[index] == depth) {
+				if (layers[index].a > 0.0 && depths[index] == depth) {
 					vec4 layer = layers[index];
-					composed = vec4(layer.rgb * layer.a, layer.a) + composed * (1.0 - layer.a);
+					composed = vec4(layer.rgb * shade[index] * layer.a, layer.a) + composed * (1.0 - layer.a);
 				}
 			}
 		}
