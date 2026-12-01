@@ -54,6 +54,7 @@ static func run(check: Callable, tree: SceneTree) -> void:
 	check.call(king.pose == &"idle", "A normal reaction expires after 1.2 seconds")
 	king.free()
 	_check_particles(check, tree, false)
+	_check_performance_budget(check, tree)
 	save.data.settings.calm_mode = true
 	_check_particles(check, tree, true)
 	save.data.settings.calm_mode = previous
@@ -68,4 +69,26 @@ static func _check_particles(check: Callable, tree: SceneTree, calm: bool) -> vo
 	juice._process(0.04)
 	check.call(juice.particle_count() == Rules.particle_cap(calm), "CPU particle cap applies to a burst")
 	check.call(juice.punch.is_zero_approx() == calm, "Only normal mode punches the screen")
+	juice.free()
+
+
+static func _check_performance_budget(check: Callable, tree: SceneTree) -> void:
+	var juice := Juice.new()
+	tree.root.add_child(juice)
+	juice.set_process(false)
+	juice._process(1.0)
+	for frame in 60:
+		juice._process(1.0 / 60)
+	check.call(not juice._under_pressure, "A single stalled frame keeps full effects")
+	for frame in 34:
+		juice.pop_ring(Vector2.ZERO, 75.0, 0.0, TAU)
+		juice._process(1.0 / 30)
+	check.call(juice._under_pressure and juice.particle_count() <= Rules.particle_cap(true)
+			and juice.punch.is_zero_approx(), "Sustained low FPS trims live particles and suppresses punch")
+	for frame in 100:
+		juice._process(1.0 / 50)
+	check.call(juice._under_pressure, "Middling FPS does not toggle effects back on")
+	for frame in 242:
+		juice._process(1.0 / 60)
+	check.call(not juice._under_pressure, "Stable FPS restores full effects")
 	juice.free()

@@ -1,7 +1,7 @@
-"""Write deterministic King Velokity cues matched to the ring-turn active RMS."""
+"""Write deterministic King Velokity cues with a -1 dBFS sample peak."""
 
 from array import array
-from math import exp, sin, sqrt, tau
+from math import exp, sin, tau
 from pathlib import Path
 from random import Random
 import sys
@@ -9,17 +9,6 @@ import wave
 
 RATE = 44100
 PEAK_LIMIT = 10 ** (-1 / 20)
-
-
-def rms(samples):
-    return sqrt(sum(value * value for value in samples) / len(samples))
-
-
-def active_rms(samples):
-    window = RATE // 50
-    levels = [rms(samples[start:start + window]) for start in range(0, len(samples), window)]
-    audible = [level for level in levels if level > max(levels) * 0.18]
-    return rms(audible)
 
 
 def add_note(samples, start, duration, frequency, gain=1.0):
@@ -62,9 +51,9 @@ def mrrp():
     return samples
 
 
-def write_cue(path, samples, reference):
+def write_cue(path, samples):
     peak = max(map(abs, samples))
-    gain = min(reference / active_rms(samples), PEAK_LIMIT / peak)
+    gain = PEAK_LIMIT / peak
     pcm = array("h", (round(sample * gain * 32767) for sample in samples))
     if sys.byteorder != "little":
         pcm.byteswap()
@@ -77,12 +66,6 @@ def main():
     audio = Path(__file__).resolve().parents[1] / "audio"
     output = Path(sys.argv[1]) if len(sys.argv) > 1 else audio
     output.mkdir(parents=True, exist_ok=True)
-    pcm = array("h")
-    with wave.open(str(audio / "ring_turn.wav"), "rb") as stream:
-        pcm.frombytes(stream.readframes(stream.getnframes()))
-    if sys.byteorder != "little":
-        pcm.byteswap()
-    reference = active_rms(pcm) / 32767
     cues = {
         "ring_pop": pop(),
         "ring_combo": phrase(0.25, [(0, 0.16, 523.25, 0.8), (0.07, 0.18, 783.99, 1)]),
@@ -101,7 +84,7 @@ def main():
             notes.append((0.25, 0.57, melody[0] * 0.5, 0.39))
         cues[f"win_{tier}"] = phrase(notes[-1][0] + 0.62, notes)
     for name, cue in cues.items():
-        write_cue(output / f"{name}.wav", cue, reference)
+        write_cue(output / f"{name}.wav", cue)
 
 
 if __name__ == "__main__":

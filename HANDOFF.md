@@ -2,33 +2,18 @@
 
 ## State
 
-T08b expands the campaign on `codex/t08b-campaign-300` to 300 levels in 15 themed chapters. The original 100 boards and solutions carry over, with move limits recalculated. Chapters 1–2 have three moves of slack, ordinary later boards have two, and the ten chapter finales in T08b have one and display the bilingual difficulty label. The optima in chapter 15 range from 12 to 16. The seeded generator combines mechanics and preserves the T08a layout, gap clearance and breather rules.
+T08b was verified on `main` at `9e74bf6`, with Quality gates run [#32](https://github.com/projekpod/velokity-ring-kingdom/actions/runs/46171130779). The campaign has 300 levels and 15 chapters, plus 18 Castle tasks and 60 fixed treasures across seven Album pages. Save v6 carries forward existing wins and Castle costs and unlocks level 101 after a recorded level 100 win.
 
-The map draws nearby chapters during scrolling. Frost follows the ring surface, linked chains span the attached rings, and locks and keys have larger badges. Ice shatters, chains split, and locks open with shortened effects in Calm Mode.
+T09 is on `codex/t09-audio-polish`. All 13 sound effects have a −1.00 dBFS sample peak. The existing music from `dd7a289` measures −6.00 dBFS peak for both loops, with RMS of −23.12 dBFS for the menu and −22.39 dBFS for levels. Music and SFX have independent saved sliders and use streamed playback through the Master hard limiter, set to −1 dB. The audio checks cover bus gain, zero-volume mute, and routing.
 
-Save v6 retains T08a records, earned Stars and built Castle tasks at their paid prices. It backfills missing treasures from recorded wins and unlocks level 101 after a recorded level 100 win. New Castle builds cost 275 Stars in total for a fresh save. The Album has 60 fixed treasures and seven pages. Every completed page pays 100 coins and one Royal Key.
+Board effects switch to a 24-particle budget with dimmer flashes and no screen punch if rendering averages below 45 FPS over one second. The full 96-particle budget returns after a two-second average of at least 55 FPS. Calm Mode always retains its lower budget. The scripted `qa_juice` previews hold their selected effect profile for deterministic captures.
 
-## Local verification
+## Verification
 
-Run from the repository root.
-
-```sh
-godot --headless --import
-godot --headless -s res://tests/run_tests.gd
-python3 -m unittest discover -s tools
-timeout 60s python3 tools/check_levels.py
-node --test .github/autopilot/*.test.mjs
-mkdir -p build/web build/web-qa
-godot --headless --export-release Web build/web/index.html
-godot --headless --export-release 'Web QA' build/web-qa/index.html
-python3 tools/report_web_size.py build/web
-node .github/qa/capture.mjs http://127.0.0.1:8765/ build/qa-screenshots
-```
-
-See README for browser prerequisites and the local HTTP server command. Godot passed 1,550 checks, including all 300 replays. A* verified every optimum in 3.95 seconds locally. The public Web export is 45.15 MB. The seven T08b captures are in `docs/qa/t08b/`.
+Run the gates from [README.md](README.md). The T09 suite includes 1,574 Godot checks, 17 Python tests, all 300 level proofs and replays, and 13 Autopilot tests. Browser QA produced 54 screenshots and exercised both sliders by pointer and the Music slider by keyboard. The Web build is 45,149,077 bytes (45.15 MB) and Web QA is 45,149,109 bytes.
 
 ## Next steps
 
-1. Generate T09 effects at −1 dBFS peak and music at −6 dBFS peak, approximately −23 dBFS RMS.
-2. Add the T09 Master limiter and finish volume and performance tuning.
-3. Prepare the T10 release kit after T09 passes the gates.
+1. Confirm the remote Quality gates result for the pushed T09 commit.
+2. Branch T10 from T09 and assemble the covers, icon, screenshots, recordings and release documents.
+3. Verify version 1.0.0 and rerun the release gates before handoff to Oz.

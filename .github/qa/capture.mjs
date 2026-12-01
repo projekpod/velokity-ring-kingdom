@@ -34,6 +34,17 @@ async function captureLevelFlow(page, canvas) {
   await click(589, 90);
   await waitForScreen(page, "settings");
   await capture("settings");
+  // Drag the effects slider, then use the keyboard on the music slider.
+  await page.mouse.move(629, 430);
+  await page.mouse.down();
+  await page.mouse.move(525, 430, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.effects_volume === 50);
+  await click(523, 664);
+  await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.music_volume === 50);
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.music_volume === 45);
+  assert.equal((await saved()).settings.effects_volume, 50);
   await click(518, 898); // Calm Mode on, then off
   await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.calm_mode);
   assert.equal((await saved()).version, 6);

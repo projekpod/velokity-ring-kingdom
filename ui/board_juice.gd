@@ -1,11 +1,14 @@
 extends Node2D
 
 const Rules := preload("res://scripts/juice/juice_rules.gd")
+const DROP_EFFECTS_FPS := 45.0
+const RESTORE_EFFECTS_FPS := 55.0
 const GOLD := Color("#efc477")
 const COLORS := [Color("#efc477"), Color("#f28e95"), Color("#80c6ec"), Color("#bb9bed"), Color("#7cdbc1")]
 
 var punch := Vector2.ZERO
 var combo := 0
+var adaptive_effects := true
 var _parts: Array[Particle] = []
 var _combo_label := Label.new()
 var _combo_left := 0.0
@@ -15,6 +18,9 @@ var _since_flash := Rules.FLASH_INTERVAL
 var _flash_center := Vector2.ZERO
 var _flash_radius := 0.0
 var _calm := false
+var _under_pressure := false
+var _sample_time := 0.0
+var _sample_frames := 0
 
 
 class Particle extends RefCounted:
@@ -52,8 +58,33 @@ func _read_calm() -> void:
 	_calm = _settings.get_value("calm_mode")
 	_punch_left = 0.0
 	punch = Vector2.ZERO
-	while _parts.size() > Rules.particle_cap(_calm):
+	_trim_particles()
+
+
+func _reduced_effects() -> bool:
+	return _calm or _under_pressure
+
+
+func _trim_particles() -> void:
+	var cap := Rules.particle_cap(_reduced_effects())
+	while _parts.size() > cap:
 		_parts.pop_front()
+
+
+func _sample_performance(delta: float) -> void:
+	# Limit the influence of isolated stalls such as returning from an inactive tab.
+	_sample_time += minf(delta, 0.10)
+	_sample_frames += 1
+	var window := 2.0 if _under_pressure else 1.0
+	if _sample_time < window:
+		return
+	var fps := _sample_frames / _sample_time
+	_sample_time = 0.0
+	_sample_frames = 0
+	_under_pressure = fps < RESTORE_EFFECTS_FPS if _under_pressure else fps < DROP_EFFECTS_FPS
+	if _under_pressure:
+		_trim_particles()
+		_punch_left = 0.0
 
 
 func clear() -> void:
@@ -68,7 +99,7 @@ func clear() -> void:
 
 
 func pop_ring(center: Vector2, radius: float, start: float, sweep: float) -> void:
-	var counts := Rules.pop_particles(_calm)
+	var counts := Rules.pop_particles(_reduced_effects())
 	for index in counts.x:
 		var angle := start + sweep * (index + randf_range(0.18, 0.82)) / counts.x
 		var radial := Vector2.from_angle(angle)
@@ -80,12 +111,12 @@ func pop_ring(center: Vector2, radius: float, start: float, sweep: float) -> voi
 		_pulse_left = 0.20
 		_flash_center = center
 		_flash_radius = radius
-	if not _calm:
+	if not _reduced_effects():
 		_punch_left = 0.18
 
 
 func sparkle(center: Vector2) -> void:
-	for index in (7 if _calm else 18):
+	for index in (7 if _reduced_effects() else 18):
 		var direction := Vector2.from_angle(randf() * TAU)
 		_spawn(center + direction * randf_range(18, 67), direction * randf_range(75, 170),
 				GOLD, randf_range(0.42, 0.69), true)
@@ -101,17 +132,17 @@ func show_combo(count: int) -> void:
 
 func cheer(tier: int) -> void:
 	var count: int = [8, 18, 32, 54][tier - 1]
-	if _calm:
+	if _reduced_effects():
 		count = ceili(count * 0.32)
 	_scatter(Vector2(187, 648), ceili(count * 0.5), 1.7)
 	_scatter(Vector2(533, 648), floori(count * 0.5), 1.7)
 	if tier == 4:
-		_scatter(Vector2(360, 555), 5 if _calm else 18, 1.8)
+		_scatter(Vector2(360, 555), 5 if _reduced_effects() else 18, 1.8)
 
 
 func encore(tier: int) -> void:
 	var count := 18 if tier == 4 else 8
-	if _calm:
+	if _reduced_effects():
 		count = ceili(count * 0.30)
 	_scatter(Vector2(137, 455), count, 1.5)
 	_scatter(Vector2(583, 455), count, 1.5)
@@ -129,13 +160,13 @@ func _scatter(center: Vector2, count: int, life: float) -> void:
 
 
 func _spawn(point: Vector2, velocity: Vector2, color: Color, life: float, spark: bool) -> void:
-	if _parts.size() >= Rules.particle_cap(_calm):
+	if _parts.size() >= Rules.particle_cap(_reduced_effects()):
 		return
 	var part := Particle.new()
 	part.point = point
 	part.velocity = velocity
 	part.color = color
-	part.total = life * (0.65 if _calm else 1.0)
+	part.total = life * (0.65 if _reduced_effects() else 1.0)
 	part.life = part.total
 	part.angle = randf_range(0, TAU)
 	part.spin = randf_range(-5, 5)
@@ -145,10 +176,12 @@ func _spawn(point: Vector2, velocity: Vector2, color: Color, life: float, spark:
 
 
 func _process(delta: float) -> void:
+	if adaptive_effects:
+		_sample_performance(delta)
 	_since_flash += delta
 	_punch_left = maxf(0.0, _punch_left - delta)
 	var envelope := _punch_left / 0.18
-	punch = Vector2(sin(envelope * TAU * 1.25) * 0.71, -sin(envelope * PI)) * envelope * Rules.punch_strength(_calm)
+	punch = Vector2(sin(envelope * TAU * 1.25) * 0.71, -sin(envelope * PI)) * envelope * Rules.punch_strength(_reduced_effects())
 	if _combo_left > 0.0:
 		_combo_left = maxf(0.0, _combo_left - delta)
 		_combo_label.modulate.a = minf(1.0, _combo_left / 0.28)
@@ -173,7 +206,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if _pulse_left > 0.0:
 		var progress := 1.0 - _pulse_left / 0.20
-		var opacity := (0.10 if _calm else 0.23) * (1.0 - progress)
+		var opacity := (0.10 if _reduced_effects() else 0.23) * (1.0 - progress)
 		draw_arc(_flash_center, _flash_radius + 12.0 * progress, 0, TAU, 48, Color(GOLD, opacity), 3.0, true)
 	for part in _parts:
 		var color := Color(part.color, minf(1.0, part.life / minf(part.total, 0.3)))

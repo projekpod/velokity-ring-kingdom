@@ -199,6 +199,8 @@ func _ready() -> void:
 		var showcase: Variant = JavaScriptBridge.eval('new URLSearchParams(location.search).get("qa_juice")', true)
 		if showcase is String:
 			_qa_juice = StringName(showcase)
+			# Keep the scripted effect comparison reproducible on software renderers.
+			_juice.adaptive_effects = _qa_juice.is_empty()
 
 	resized.connect(_place_layout)
 	Ads.banner_space_changed.connect(_place_layout)

@@ -20,6 +20,7 @@ import numpy as np
 from scipy import signal
 
 RATE = 44100
+PEAK_DB = -1.0
 RNG = np.random.default_rng(20261128)
 PIPE_F0 = 430.0
 MODES = [1.0, 2.76, 5.40, 8.93, 13.34]          # free-bar mode ratios
@@ -111,10 +112,10 @@ def main():
     c = norm(clunk(), -2.5)
     at = int(0.27 * RATE)
     turn[at:at + c.size] += c[: turn.size - at]
-    save(out / "ring_turn.wav", norm(fade(turn, 0.008, 0.04), -1))
+    save(out / "ring_turn.wav", norm(fade(turn, 0.008, 0.04), PEAK_DB))
 
     # Drag detent: lighter click.
-    save(out / "ring_tick.wav", norm(fade(clunk(0.11, weight=0.6), 0.001, 0.03), -3))
+    save(out / "ring_tick.wav", norm(fade(clunk(0.11, weight=0.6), 0.001, 0.03), PEAK_DB))
 
     # Loop: 1.2 s texture, seamless by crossfading the tail into the head.
     total, xf = 1.2, 0.15
@@ -123,7 +124,7 @@ def main():
     loop = raw[:n].copy()
     ramp = np.linspace(0, 1, k)
     loop[:k] = raw[n:n + k] * (1 - ramp) + raw[:k] * ramp
-    save(out / "ring_scrape.wav", norm(loop, -2))
+    save(out / "ring_scrape.wav", norm(loop, PEAK_DB))
     for name in ("ring_turn", "ring_tick", "ring_scrape"):
         print(f"wrote {out / (name + '.wav')}")
 

@@ -4,6 +4,9 @@ const EFFECTS := &"SFX"
 const MUSIC := &"Music"
 const CUES := [&"coin", &"button", &"ring_turn", &"ring_tick", &"ring_pop", &"ring_combo",
 	&"win_1", &"win_2", &"win_3", &"win_4", &"level_loss", &"king_mrrp"]
+# Keep the short drag tick and King vocal response in the background of the mix.
+const CUE_TRIM_DB := {&"ring_tick": -2.0, &"king_mrrp": -7.0}
+const SCRAPE_TRIM_DB := -1.0
 const MUSIC_FADE := 1.0
 const SCRAPE_FADE := 10.0  # level units per second
 
@@ -37,6 +40,7 @@ func _ready() -> void:
 		player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		player.bus = EFFECTS
 		player.stream = load("res://audio/%s.wav" % effect)
+		player.volume_db = CUE_TRIM_DB.get(effect, 0.0)
 		player.max_polyphony = 3
 		_effects[effect] = player
 		add_child(player)
@@ -108,7 +112,7 @@ func set_scrape(level: float, pitch := 1.0) -> void:
 func _process(delta: float) -> void:
 	_scrape_level = move_toward(_scrape_level, _scrape_target, delta * SCRAPE_FADE)
 	if _scrape_level > 0.01:
-		_scrape.volume_db = linear_to_db(_scrape_level)
+		_scrape.volume_db = SCRAPE_TRIM_DB + linear_to_db(_scrape_level)
 		if not _scrape.playing:
 			_scrape.play()
 	elif _scrape.playing:

@@ -1,5 +1,6 @@
 extends SceneTree
 
+const AudioTests := preload("res://tests/audio.gd")
 const SaveSchema := preload("res://scripts/autoload/save.gd")
 const RingCoreTests := preload("res://tests/ring_core.gd")
 const KingJuiceTests := preload("res://tests/king_juice.gd")
@@ -56,6 +57,7 @@ func _run() -> void:
 	analytics.record(&"puzzle_started")
 	analytics.record(&"unknown")
 	check(analytics.count(&"puzzle_started") == 1 and analytics.count(&"unknown") == 0, "Analytics is a local allowlisted counter")
+	await AudioTests.run(check, self)
 	await GameFlowTests.run(check, self)
 	await CollectionTests.run(check, self)
 	await ShopTests.run(check, self)
