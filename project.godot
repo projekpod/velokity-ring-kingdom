@@ -3,7 +3,8 @@ config_version=5
 [application]
 
 config/name="Velokity: Ring Kingdom"
-config/version="0.1.0"
+config/version="1.0.0"
+config/icon="res://art/icon.png"
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0.055, 0.045, 0.12, 1)
 run/main_scene="res://scenes/main.tscn"

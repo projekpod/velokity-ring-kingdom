@@ -10,6 +10,7 @@
 - Menu and level music loops are procedurally composed and synthesized with Karplus–Strong plucks and layered harmonic pads by `tools/gen_music.py`.
 - Foundation infrastructure and generated button and coin sounds reused with permission from the owner's [Velokity: Space Nonogram](https://github.com/projekpod/velokity-space-nonogram).
 - Playgama Bridge 2.4.4, copyright Playgama. Its license is in [addons/playgama_bridge/LICENSE](../addons/playgama_bridge/LICENSE).
+- Release cover layout and ornament are drawn in code and use the existing King Velokity sprite. Cover lettering uses Noto Serif and Noto Sans (SIL Open Font License 1.1). The screenshots and videos use the game and its own music.
 - Godot Engine and its bundled fonts and third-party libraries are distributed under their respective licenses. The Web export includes Godot's copyright notice.
 
 Oz must disclose AI-generated art on the release portals.

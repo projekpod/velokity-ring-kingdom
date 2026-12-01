@@ -12,8 +12,18 @@ Board effects switch to a 24-particle budget with dimmer flashes and no screen p
 
 Run the gates from [README.md](README.md). The T09 suite includes 1,574 Godot checks, 17 Python tests, all 300 level proofs and replays, and 13 Autopilot tests. Browser QA produced 54 screenshots and exercised both sliders by pointer and the Music slider by keyboard. The Web build is 45,149,077 bytes (45.15 MB) and Web QA is 45,149,109 bytes.
 
+T09 passed [Quality gates #33](https://github.com/projekpod/velokity-ring-kingdom/actions/runs/46551606415).
+
+## T10 release kit
+
+Version 1.0.0 is on `codex/t10-release-kit`, based on `codex/t09-audio-polish`. [RELEASE.md](RELEASE.md) covers the production Web build and the itch.io, Playgama and CrazyGames submission checks. [The release kit](docs/release/) contains four portal covers, four original game screenshots, two gameplay previews and English and Indonesian listing copy. The [privacy notice](privacy.md) is bilingual. The project icon uses the existing King sprite with code-drawn rings and trim.
+
+The T10 Web build is 45,676,294 bytes (45.68 MB), and the Web QA build is 45,676,326 bytes. The production ZIP is 15,417,865 bytes. The unpacked ZIP passed the browser smoke test for Bridge startup, winning level 1 and verifying the saved progress after reload. Both MP4 previews decoded successfully and all nine image sizes were verified. T10 passed 1,574 Godot checks, 17 Python tests, 300 level proofs and replays, 13 Autopilot tests, and the browser suite with 54 screenshots.
+
+Check the [T10 Quality gates runs](https://github.com/projekpod/velokity-ring-kingdom/actions/workflows/quality.yml?query=branch%3Acodex%2Ft10-release-kit) against the branch tip before submitting.
+
 ## Next steps
 
-1. Confirm the remote Quality gates result for the pushed T09 commit.
-2. Branch T10 from T09 and assemble the covers, icon, screenshots, recordings and release documents.
-3. Verify version 1.0.0 and rerun the release gates before handoff to Oz.
+1. Oz opens the T09 PR for review and merges it once approved, then reviews the stacked T10 branch.
+2. Download web artifacts from the green T10 run and upload the production ZIP to each portal’s preview.
+3. Test saves, mobile input and portal controls in each preview. Publish the privacy notice and disclose the Google Gemini artwork on all three portals before launch.
