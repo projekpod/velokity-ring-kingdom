@@ -37,8 +37,13 @@ Yellow on level 11 and green and blue on level 14 are visible-layer false positi
 | Free rings that falsely look locked | 0 | 0 |
 | Logically free rings popped after their slides settled | 1,950 | 1,950 |
 
-The new board draws two short dashes in the owning ring’s color where its gap aligns with a crossing. This makes the gap readable when a neighbor occupies the crossing. The replay renders every detent through the production board surface and checks its uploaded depth order and gap guides against the puzzle. It also drives the real animation step to verify that no pending wave pops early. The acyclic depth check covers the entire tube outlines independently of gap rotation. Centerline tests additionally sample 24 mixtures of detents and fractional rotations on each board.
+The new board draws two short dashes in the owning ring’s color where its gap aligns with a crossing. This makes the gap readable when a neighbor occupies the crossing. If the guides are ignored and only the frontmost tube is read, the old heuristic still flags 2,462 occurrences. The appearance check includes the guides the player sees. The replay renders every detent through the production board surface and checks its uploaded depth order and gap guides against the puzzle. It also drives the real animation step to verify that no pending wave pops early. The acyclic depth check covers the entire tube outlines independently of gap rotation. Centerline tests additionally sample 24 mixtures of detents and fractional rotations on each board.
 
 [Layout changes](layouts.tsv) lists all 296 affected levels. Centers and/or radii changed on 254 boards, of which 167 also use a fitted board scale. Another 42 use only scale to preserve their circle arrangement while narrowing the projected stroke. The four boards with original geometry are 1, 3, 8 and 13. The maximum scale is 3.77 on level 279, which gives a 9.0 px stroke at 720×1280. Every crossing pair has more than five visible pixels of clearance past the two tube extents. The smallest margin is 5.021 px on level 267.
 
 All 300 minimum move counts and move limits match 1.0.1. The solver proofs selected new optimal paths on 146 boards and adjusted starting detents on 25 to preserve the same minimum. The catalog keeps ring counts, gap arcs, mechanics, chapters and layout families.
+
+
+## Portrait QA at 720×1280
+
+[Before](before/) and [after](after/) show levels 11, 13 and 14, the five densest 1.0.1 boards (197, 213, 250, 239 and 254), and the five densest 1.0.2 boards (197, 213, 281, 202 and 160). The matched sets contain 11 captures each.
