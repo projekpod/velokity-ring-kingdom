@@ -6,7 +6,7 @@ Version 1.0.2 is on `codex/t10c-honest-weave`, branched from main at `348f929`. 
 
 [The T10c audit](docs/qa/t10c/audit.md) records the board-by-board changes, all baseline conflicts, and before/after evidence. The 1.0.2 replay checked 5,341 states with zero pair-order or release-appearance conflicts. All 1,950 free rings popped after the springs settled.
 
-The 1.0.2 local import and both Web exports finished without Godot errors or warnings. Godot passed 20,045 assertions, Python passed 17 tests and verified every A* proof, and Autopilot passed 13 tests. The Web build is 45,717,174 bytes (45.72 MB). Web QA is 45,717,206 bytes.
+The 1.0.2 local import and both Web exports finished without Godot errors or warnings. Godot passed 20,045 assertions, Python passed 17 tests and verified every A* proof, and Autopilot passed 13 tests. The Web build is 45,717,174 bytes (45.72 MB). Web QA is 45,717,206 bytes. The weave browser check captured seven resting boards and verified both drag and slide frames. The audit includes 22 matching portrait captures. The complete browser suite produced 54 screenshots. The implementation passed [Quality gates #41](https://github.com/projekpod/velokity-ring-kingdom/actions/runs/46827575516) at `0de124f`.
 
 ## T10b ring weave
 
