@@ -1,49 +1,141 @@
 extends RefCounted
 
-const Catalog := preload("res://scripts/rings/level_catalog.gd")
 const Puzzle := preload("res://scripts/rings/ring_puzzle.gd")
 const Weave := preload("res://scripts/rings/ring_weave.gd")
 const SAMPLES := 144
 const ROTATIONS := 24
-const VISIBLE_EDGE := 0.85
+const DELTA := 1.0 / 60.0
 
 
-static func run(check: Callable) -> void:
+static func run(check: Callable, tree: SceneTree) -> void:
+	var game: Control = load("res://scenes/ring_game.tscn").instantiate()
+	tree.root.add_child(game)
+	game.set_process(false)
 	var samples := 0
-	var triples := 0
-	var merged := 0
-	var cycles := 0
-	var reversed := 0
-	for level: Dictionary in Catalog.load_levels():
-		var rings := Catalog.create_puzzle(level).rings
-		var weave := Weave.new(rings)
-		var failure := _check_crossings(rings, weave)
+	var states := 0
+	var popped := 0
+	for index in game._levels.size():
+		game._level_index = index
+		game._start_level()
+		var puzzle: Puzzle = game._puzzle
+		var level: Dictionary = game._levels[index]
+		var weave := Weave.new(puzzle.rings)
+		var failure := _check_crossings(puzzle.rings, weave, puzzle.board_scale)
 		if failure.is_empty():
-			failure = _walk_centerlines(rings, weave)
-		check.call(failure.is_empty(), "Weave level %s: %s" % [level.id, failure])
-		samples += rings.size() * SAMPLES * ROTATIONS
-		triples += weave.overlap_triples
-		merged += weave.merged_crossings
-		cycles += weave.preferred_cycles
-		reversed += weave.reversed_crossings
-	print("Weave: %d centerline samples, %d merged crossings, %d overlapping triples, %d cyclic preferences, %d reversed split pairs"
-		% [samples, merged, triples, cycles, reversed])
+			failure = _walk_centerlines(puzzle.rings, weave)
+		check.call(failure.is_empty(), "Weave level %d: %s" % [index + 1, failure])
+		samples += puzzle.rings.size() * SAMPLES * ROTATIONS
+
+		for turn in level.solution.size() + 1:
+			if turn > 0:
+				var move: Array = level.solution[turn - 1]
+				if not game._turn(int(move[0]), int(move[1])):
+					check.call(false, "Level %d rejects solution move %d" % [index + 1, turn])
+					break
+			while true:
+				var label := "Level %d, move %d, %d rings" % [index + 1, turn, puzzle.remaining.size()]
+				var pending := puzzle.pending.duplicate()
+				check.call(pending == puzzle.remaining.filter(puzzle.is_free), label + " queues exactly the free rings")
+				var countdown: float = game._pop_left
+				for frame in 60:
+					if _settled(game):
+						break
+					game._process(DELTA)
+				check.call(_settled(game) and puzzle.pending == pending and pending.all(func(id: int) -> bool: return id in puzzle.remaining)
+					and countdown - game._pop_left <= DELTA + Weave.EPSILON, label + " waits for the springs")
+				game._ring_surface.paint(puzzle, game._shown, game._ring_color)
+				var truth := _check_appearance(game)
+				check.call(truth.is_empty(), label + " " + truth)
+				states += 1
+				if pending.is_empty():
+					break
+				var old := puzzle.remaining.duplicate()
+				for frame in 60:
+					if puzzle.remaining != old:
+						break
+					game._process(DELTA)
+				var expected := old.filter(func(id: int) -> bool: return id not in pending)
+				check.call(puzzle.remaining == expected, label + " pops exactly the free rings after settling")
+				if puzzle.remaining != expected:
+					break
+				popped += pending.size()
+		check.call(puzzle.status == Puzzle.Status.WON, "Animated solution wins level %d" % (index + 1))
+	game.free()
+
+	var mock_rings: Array[Puzzle.Ring] = [
+		Puzzle.Ring.new(Vector2(100, 100), 90, []), Puzzle.Ring.new(Vector2(270, 100), 90, []),
+	]
+	var fallback := Weave.new(mock_rings)
+	check.call(fallback.uses_fallback and fallback.over(0, 1, Vector2.ZERO) == 0,
+		"An out-of-catalog merged lens falls back to a stable order")
+	print("Weave: %d centerline samples, %d solution states, %d verified pops" % [samples, states, popped])
 
 
-static func _check_crossings(rings: Array[Puzzle.Ring], weave: Weave) -> String:
-	var merged := 0
+static func _settled(game: Control) -> bool:
+	for id in game._puzzle.remaining:
+		if absf(game._speed[id]) > Weave.EPSILON or absf(fposmod(
+				game._shown[id] - game._puzzle.rings[id].step + 6.0, 12.0) - 6.0) > Weave.EPSILON:
+			return false
+	return true
+
+
+static func _check_appearance(game: Control) -> String:
+	var puzzle: Puzzle = game._puzzle
+	var surface: Control = game._ring_surface
+	var open_pairs := {}
+	for guide in surface.gap_guides:
+		open_pairs[Vector2i(guide.ring, guide.neighbor)] = true
+	var blocked := {}
+	for first in surface._visible.size():
+		var a: int = surface._visible[first]
+		for second in range(first + 1, surface._visible.size()):
+			var b: int = surface._visible[second]
+			var points := Puzzle.crossing_points(puzzle.rings[a], puzzle.rings[b])
+			if points.is_empty():
+				continue
+			var open_a := open_pairs.has(Vector2i(a, b))
+			var open_b := open_pairs.has(Vector2i(b, a))
+			var ring_a := puzzle.rings[a]
+			var ring_b := puzzle.rings[b]
+			var gap_a := ring_a.covers((points[0] - ring_a.center).angle()) or ring_a.covers((points[1] - ring_a.center).angle())
+			var gap_b := ring_b.covers((points[0] - ring_b.center).angle()) or ring_b.covers((points[1] - ring_b.center).angle())
+			if open_a != gap_a or open_b != gap_b:
+				return "gap guide contradicts own-gap coverage on pair %d/%d" % [a + 1, b + 1]
+			var plane: Vector4 = surface._order[Weave.pair_index(first, second)]
+			var normal := Vector2(plane.x, plane.y)
+			var a_over_first := normal.dot(points[0]) + plane.z >= 0.0
+			var a_over_second := normal.dot(points[1]) + plane.z >= 0.0
+			if (not open_a or not open_b) and (not a_over_first or a_over_second):
+				return "locked pair %d/%d has the wrong crossing order" % [a + 1, b + 1]
+			if not open_a:
+				blocked[a] = true
+			if not open_b:
+				blocked[b] = true
+	for id in puzzle.remaining:
+		var looks_free: bool = not blocked.has(id) and game._blocking_mark(id).is_empty()
+		if looks_free != puzzle.is_free(id):
+			return "ring %d visual freedom differs from is_free()" % (id + 1)
+	return ""
+
+
+static func _check_crossings(rings: Array[Puzzle.Ring], weave: Weave, board_scale: float) -> String:
+	if weave.uses_fallback:
+		return "catalog board requires fallback depth"
 	for first in rings.size():
 		for second in range(first + 1, rings.size()):
 			var points := Puzzle.crossing_points(rings[first], rings[second])
-			if points.size() != 2:
+			if points.is_empty():
 				continue
 			var reversed := Puzzle.crossing_points(rings[second], rings[first])
 			var near := weave.over(first, second, points[0])
 			var far := weave.over(first, second, points[1])
 			if near != weave.over(second, first, reversed[1]) or far != weave.over(second, first, reversed[0]):
 				return "crossing order depends on argument order"
-			merged += int(near == far)
-	return "" if merged == weave.merged_crossings else "a split pair lost its alternating weave"
+			if Weave.lens_clearance(rings[first], rings[second]) <= 2.0 * Weave.EXTENT + Weave.VISIBLE_MARGIN * board_scale:
+				return "crossing lenses have less than five visible pixels of room"
+			if near != first or far != second:
+				return "crossing pair does not alternate in the preferred order"
+	return ""
 
 
 static func _walk_centerlines(rings: Array[Puzzle.Ring], weave: Weave) -> String:
@@ -119,15 +211,15 @@ static func _walk_centerlines(rings: Array[Puzzle.Ring], weave: Weave) -> String
 						var foot := ring.center - normal * distance
 						var tangent := normal.orthogonal() * sqrt(maxf(0.0, ring.radius ** 2 - distance ** 2))
 						for split in [foot + tangent, foot - tangent]:
-							if absf(split.distance_to(rings[a].center) - rings[a].radius) < VISIBLE_EDGE + Weave.TUBE \
-									and absf(split.distance_to(rings[b].center) - rings[b].radius) < VISIBLE_EDGE + Weave.TUBE:
+							if absf(split.distance_to(rings[a].center) - rings[a].radius) < Weave.EDGE + Weave.TUBE \
+									and absf(split.distance_to(rings[b].center) - rings[b].radius) < Weave.EDGE + Weave.TUBE:
 								return "a pair exchanges order inside a shared lens"
 			previous_covers = covers
 			previous_orders = orders
 			for state in ROTATIONS:
 				var mask := 0
 				for id in candidates:
-					if Weave.tube_edge(point, rings[id], gaps[state * rings.size() + id]) < VISIBLE_EDGE:
+					if Weave.tube_edge(point, rings[id], gaps[state * rings.size() + id]) < Weave.EDGE:
 						mask |= 1 << id
 				var top := -1
 				for id in candidates:

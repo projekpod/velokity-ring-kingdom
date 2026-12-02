@@ -1,6 +1,7 @@
 """Validate catalog geometry, difficulty metadata, and shortest solutions."""
 
 import json
+from dataclasses import replace
 from itertools import combinations
 from math import degrees, dist, hypot, isfinite, radians
 from pathlib import Path
@@ -72,12 +73,14 @@ def mechanics(level):
 def validate_level(level, number_in_catalog, layouts):
     require(type(level["id"]) is int and level["id"] == number_in_catalog, "wrong level ID")
     require(level["pattern"] in PATTERNS, "invalid layout pattern")
+    scale = level.get("board_scale", 1)
+    require(number(scale) and 1 <= scale, "invalid board scale")
     specs = level["rings"]
     require(isinstance(specs, list) and 2 <= len(specs) <= 8, "expected 2–8 rings")
     for index, ring in enumerate(specs):
         center, radius, gaps, step = (ring[key] for key in ("center", "radius", "gaps", "step"))
         require(isinstance(center, list) and len(center) == 2 and all(map(number, center)), "invalid center")
-        require(number(radius) and 60 <= radius <= 120, "radius must be 60–120 px")
+        require(number(radius) and 60 - 1e-8 <= radius / scale <= 120 + 1e-8, "radius must be 60–120 px")
         require(isinstance(gaps, list) and 1 <= len(gaps) <= 2, "expected one or two gaps")
         for gap in gaps:
             require(isinstance(gap, list) and len(gap) == 2 and all(map(number, gap))
@@ -95,7 +98,9 @@ def validate_level(level, number_in_catalog, layouts):
         require(type(ring.get("ice", False)) is bool, "invalid ice flag")
 
     rings = rings_from_level(level)
-    require(all(map(inside_board, rings)), "ring violates the 24 px board margin")
+    stage_rings = [replace(ring, center=tuple(coordinate / scale for coordinate in ring.center),
+                           radius=ring.radius / scale) for ring in rings]
+    require(all(map(inside_board, stage_rings)), "ring violates the 24 px board margin")
     for first, second in combinations(rings, 2):
         distance = hypot(first.center[0] - second.center[0], first.center[1] - second.center[1])
         require(min(abs(distance - edge) for edge in
@@ -105,9 +110,9 @@ def validate_level(level, number_in_catalog, layouts):
     require(all(crossings), "every ring must cross another ring")
     clearance = minimum_clearance(rings, crossings)
     require(clearance >= GAP_CLEARANCE, f"gap-edge clearance is {degrees(clearance):.3f}°, needs ≥3°")
-    signature = layout_signature(rings)
+    signature = layout_signature(stage_rings)
     require(signature not in layouts, f"same layout as level {layouts.get(signature)}")
-    require(matches(level["pattern"], rings), "ring arrangement does not match the declared pattern")
+    require(matches(level["pattern"], stage_rings), "ring arrangement does not match the declared pattern")
 
     links = level["gear_links"]
     require(isinstance(links, list), "invalid gear list")

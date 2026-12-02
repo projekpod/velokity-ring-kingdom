@@ -96,7 +96,7 @@ def make_level(index, pattern, rings, gears, path):
 def first_level(rng):
     circles = [Ring((226, 265), 116, ()), Ring((375, 265), 112, ())]
     crossing = crossing_angles(circles)
-    # Retain a simple one-tap tutorial, with new circles and new gap widths.
+    # Retain a simple one-move tutorial, with new circles and new gap widths.
     for _ in range(3000):
         rings = [replace(ring, gaps=pick_gaps(rng, neighbors, False), step=rng.randrange(12))
                  for ring, neighbors in zip(circles, crossing)]

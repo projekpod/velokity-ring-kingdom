@@ -3,7 +3,7 @@
 Usage: python3 tools/gen_ring_audio.py [out_dir]   (default: audio/)
 
 Writes 44.1 kHz mono 16-bit WAV files:
-  ring_turn.wav    one tap step: scrape that follows the turn, ends in a detent clunk
+  ring_turn.wav    booster action: scrape that ends in a detent clunk
   ring_tick.wav    one detent click, played for every step while dragging
   ring_scrape.wav  seamless loop of the scrape texture, volume/pitch follow drag speed
 
@@ -104,7 +104,7 @@ def main():
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "audio")
     out.mkdir(parents=True, exist_ok=True)
 
-    # Tap: 0.30 s scrape that swells then eases (matches the ring spring), then clunk.
+    # Booster: 0.30 s scrape that swells then eases, then a clunk.
     body = scrape(0.30, grain_rate=110)
     env = np.sin(np.linspace(0, np.pi, body.size)) ** 0.8
     turn = np.zeros(int(0.46 * RATE))

@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { launch, openGame, watchErrors } from "./browser.mjs";
+import { captureCanvas, dragRing, launch, openGame, ringDragPath, watchErrors } from "./browser.mjs";
 
 const [baseUrl, output] = process.argv.slice(2);
 assert(baseUrl && output, "Usage: node .github/qa/capture.mjs <base-url> <output-dir>");
 const portalFixture = await readFile(new URL("./portal-fixture.js", import.meta.url), "utf8");
 const catalog = JSON.parse(await readFile(new URL("../../data/levels/catalog.json", import.meta.url), "utf8"));
 const browser = await launch();
+const opening = catalog.levels[0];
 const portrait = { width: 720, height: 1280 };
 const landscape = { width: 1280, height: 800 };
 
@@ -26,7 +27,7 @@ async function waitForBoard(page, level, status = "playing", moves = catalog.lev
 
 async function captureLevelFlow(page, canvas) {
   const click = (x, y) => page.mouse.click(x, y);
-  const capture = async name => writeFile(join(output, `${name}.png`), await canvas.screenshot());
+  const capture = async name => writeFile(join(output, `${name}.png`), await captureCanvas(page, canvas));
   const saved = () => page.evaluate(() => window.velokityPortalFixture.saved());
   await click(360, 997); // Play
   await waitForScreen(page, "map");
@@ -56,14 +57,14 @@ async function captureLevelFlow(page, canvas) {
   await waitForBoard(page, 1);
   await capture("level-01");
 
-  // Preserve the existing drag between detents and the clockwise snap.
-  await page.mouse.move(558, 695);
-  await page.mouse.down();
-  await page.mouse.move(555, 720, { steps: 4 });
-  assert.equal(await page.locator("html").getAttribute("data-velokity-qa-moves"), "4");
-  await page.mouse.move(535, 764, { steps: 5 });
+  // A click and a partial detent leave the move count unchanged.
+  const [redX, redY] = ringDragPath(opening, 1, 1)[0];
+  await click(redX, redY);
+  await waitForBoard(page, 1);
+  await dragRing(page, opening, 1, 1, { detents: 0.82 });
+  await waitForBoard(page, 1);
+  await dragRing(page, opening, 1, 1);
   await waitForBoard(page, 1, "playing", 3);
-  await page.mouse.up();
   await click(140, 1110); // Rewind
   await waitForBoard(page, 1);
   assert.equal((await saved()).boosters.rewind, 0);
@@ -75,7 +76,7 @@ async function captureLevelFlow(page, canvas) {
   await waitForBoard(page, 1);
   assert.equal((await saved()).boosters.rewind, 2);
 
-  await click(162, 695); // Gold wins level 1.
+  await dragRing(page, opening, 0, 1); // Gold wins level 1.
   await waitForBoard(page, 1, "won", 3);
   await capture("board-win");
   const win = await saved();
@@ -93,7 +94,7 @@ async function captureLevelFlow(page, canvas) {
   await click(360, 458); // Replay level 1.
   await waitForBoard(page, 1);
   for (let move = 0; move < 4; move++) {
-    await click(558, 695);
+    await dragRing(page, opening, 1, 1);
   }
   await waitForBoard(page, 1, "lost", 0);
   await capture("continue");
@@ -102,16 +103,9 @@ async function captureLevelFlow(page, canvas) {
   await waitForBoard(page, 1, "playing", 5);
   assert.equal((await saved()).coins, 119);
 
-  // Alternate one reverse drag and one clockwise tap to spend all five moves.
+  // Alternate directions to spend all five moves without solving the board.
   for (let move = 0; move < 5; move++) {
-    if (move % 2 === 0) {
-      await page.mouse.move(558, 695);
-      await page.mouse.down();
-      await page.mouse.move(542, 636, { steps: 3 });
-      await page.mouse.up();
-    } else {
-      await click(558, 695);
-    }
+    await dragRing(page, opening, 1, move % 2 === 0 ? -1 : 1);
   }
   await waitForBoard(page, 1, "lost", 0);
   assert.equal(await page.locator("html").getAttribute("data-velokity-qa-continue"), "false");
@@ -119,7 +113,7 @@ async function captureLevelFlow(page, canvas) {
   await waitForBoard(page, 1);
 
   for (let move = 0; move < 4; move++) {
-    await click(558, 695);
+    await dragRing(page, opening, 1, 1);
   }
   await waitForBoard(page, 1, "lost", 0);
   await click(360, 875); // Rewarded continue
@@ -151,7 +145,7 @@ async function captureLaterLevels() {
       await canvas.click({ position: { x: 360, y: 997 } });
       await waitForBoard(page, level);
       assert.ok(Number(await page.locator("html").getAttribute("data-velokity-qa-scroll")) > 0);
-      await writeFile(join(output, `level-${level}.png`), await canvas.screenshot());
+      await writeFile(join(output, `level-${level}.png`), await captureCanvas(page, canvas));
     }
     assert.deepEqual(errors, [], "Level previews logged errors or warnings");
     console.log("Verified levels 20, 40 and 60");
@@ -191,15 +185,15 @@ async function captureJuiceScenarios() {
       await page.mouse.click(360, 997);
       await waitForBoard(page, scenario.level);
       if (scenario.combo) {
-        await page.mouse.click(162, 695); // The opening level releases both rings in a cascade.
+        await dragRing(page, opening, 0, 1); // The opening level releases both rings in a cascade.
       } else {
         for (let index = 0; index < (scenario.red ?? 0); index++) {
-          await page.mouse.click(558, 695);
+          await dragRing(page, opening, 1, 1);
           const remaining = 3 - index;
           await waitForBoard(page, scenario.level, remaining === 0 ? "lost" : "playing", remaining);
         }
         if (scenario.win) {
-          await page.mouse.click(162, 695);
+          await dragRing(page, opening, 0, 1);
           await waitForBoard(page, scenario.level, "won", 3 - (scenario.red ?? 0));
         }
       }
@@ -224,7 +218,7 @@ async function captureJuiceScenarios() {
       if (scenario.name === "tier4") {
         await page.waitForFunction(() => document.documentElement.dataset.velokityQaSkip === "true");
       }
-      await writeFile(join(output, `juice-${scenario.name}.png`), await canvas.screenshot());
+      await writeFile(join(output, `juice-${scenario.name}.png`), await captureCanvas(page, canvas));
       if (scenario.name === "tier4") {
         await page.mouse.click(360, 1229);
         await page.waitForFunction(() => document.documentElement.dataset.velokityQaSkip === "false");
@@ -244,7 +238,7 @@ async function captureMeta() {
   const click = (x, y) => page.mouse.click(x, y);
   const saved = () => page.evaluate(() => window.velokityPortalFixture.saved());
   const capture = async name => {
-    const png = await canvas.screenshot();
+    const png = await captureCanvas(page, canvas);
     // Painted castle backgrounds make full-page PNGs larger than code-drawn screens.
     assert(png.length > 5000 && png.length <= 1_500_000, `Unexpected size for ${name}.png: ${png.length}`);
     await writeFile(join(output, `${name}.png`), png);
@@ -316,25 +310,10 @@ async function captureMeta() {
     await click(360, 997);
     await waitForBoard(page, 5);
     const milestone = catalog.levels[4];
-    for (const [ring, direction] of milestone.solution) {
-      const { center, radius } = milestone.rings[ring];
-      const x = center[0] + 60;
-      const y = center[1] + 430;
-      const point = angle => [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius];
-      const clearance = angle => {
-        const [px, py] = point(angle);
-        return Math.min(...milestone.rings.filter((_, index) => index !== ring).map(other =>
-          Math.abs(Math.hypot(px - other.center[0] - 60, py - other.center[1] - 430) - other.radius)));
-      };
-      const angle = Array.from({ length: 24 }, (_, index) => index * Math.PI / 12)
-        .reduce((best, next) => clearance(next) > clearance(best) ? next : best, 0);
-      if (direction === 1) {
-        await click(...point(angle));
-      } else {
-        await page.mouse.move(...point(angle));
-        await page.mouse.down();
-        await page.mouse.move(...point(angle - Math.PI / 6), { steps: 5 });
-        await page.mouse.up();
+    for (const [index, [ring, direction]] of milestone.solution.entries()) {
+      await dragRing(page, milestone, ring, direction);
+      if (index < milestone.solution.length - 1) {
+        await waitForBoard(page, 5, "playing", milestone.move_limit - index - 1);
       }
     }
     await waitForBoard(page, 5, "won", milestone.slack);
@@ -379,7 +358,7 @@ async function captureShop() {
   const calls = placement => page.evaluate(placement =>
     window.velokityPortalFixture.calls.filter(call => call === `rewarded:${placement}`).length, placement);
   const capture = async name => {
-    const png = await canvas.screenshot();
+    const png = await captureCanvas(page, canvas);
     assert(png.length > 5_000 && png.length <= 300_000, `Unexpected size for ${name}.png: ${png.length}`);
     await writeFile(join(output, `${name}.png`), png);
   };
@@ -495,7 +474,7 @@ async function captureShop() {
     const scaledBottom = await page.locator("html").getAttribute("data-velokity-qa-stage-bottom");
     assert.ok(Math.abs(Number(scaledBottom) * landscape.height - box.y) < 1);
     const ratio = (landscape.height - box.height) / portrait.height;
-    await click(landscape.width / 2 + (162 - 360) * ratio, 695 * ratio);
+    await dragRing(page, opening, 0, 1, { scale: ratio, left: (landscape.width - 720 * ratio) / 2 });
     await waitForBoard(page, 1, "won", 3);
     await banner.waitFor({ state: "detached" });
     await page.setViewportSize(portrait);
@@ -555,7 +534,7 @@ async function capturePlaytest() {
     await writeFile(join(output, `${name}.png`), png);
     return png;
   };
-  const capture = async name => store(name, await canvas.screenshot());
+  const capture = async name => store(name, await captureCanvas(page, canvas));
   try {
     await page.addInitScript(() => {
       const key = "qa-portal:velokity-ring-kingdom-save-qa";
@@ -636,7 +615,7 @@ async function capturePlaytest() {
     await setDensity(1);
     await devtools.detach();
     await capture("t07b-boosters-stock");
-    await click(558, 695);
+    await dragRing(page, opening, 1, 1);
     await waitForBoard(page, 1, "playing", 3);
     await click(138, 1123);
     await waitForBoard(page, 1);
@@ -661,10 +640,10 @@ async function capturePlaytest() {
       return pixelPoints.map(([x, y]) => Array.from(context.getImageData(x, y, 1, 1).data).slice(0, 3));
     }, { base64: png.toString("base64"), pixelPoints });
     await page.waitForFunction(() => document.documentElement.dataset.velokityQaShopItem === "blue_grey");
-    const base = await samples(await canvas.screenshot({ scale: "css" }));
+    const base = await samples(await captureCanvas(page, canvas, { scale: "css" }));
     await click(252, 765);
     await page.waitForFunction(() => document.documentElement.dataset.velokityQaShopItem === "lilac");
-    const lilac = await samples(await canvas.screenshot({ scale: "css" }));
+    const lilac = await samples(await captureCanvas(page, canvas, { scale: "css" }));
     await click(468, 765);
     await page.waitForFunction(() => document.documentElement.dataset.velokityQaShopItem === "golden_shaded");
     const golden = await samples(await capture("t07b-king-golden-shaded"));
@@ -723,7 +702,7 @@ async function captureCampaign() {
     [100], [1], [8, "gear"], [10], [16, "double_gap"], [25], [31, "chain"],
     [46, "ice"], [50], [61, "key_lock"], [75], [8, "seen"],
   ];
-  const capture = async name => storeCampaignPng(page, name, await canvas.screenshot());
+  const capture = async name => storeCampaignPng(page, name, await captureCanvas(page, canvas));
   const waitTip = tip => page.waitForFunction(tip =>
     document.documentElement.dataset.velokityQaTip === tip, tip);
   try {
@@ -780,16 +759,12 @@ async function captureExpandedCampaign() {
   const click = (x, y) => page.mouse.click(x, y);
   const waitForAttribute = (key, value) => page.waitForFunction(([key, value]) =>
     document.documentElement.dataset[key] === value, [key, value]);
-  const capture = async name => storeCampaignPng(page, `t08b-${name}`, await canvas.screenshot());
+  const capture = async name => storeCampaignPng(page, `t08b-${name}`, await captureCanvas(page, canvas));
   const routeTo = level => page.evaluate(level => {
     const url = new URL(location.href);
     url.searchParams.set("qa_level", level);
     history.replaceState(null, "", url);
   }, level);
-  const tapRing = async (board, ringId, angle) => {
-    const { center: [x, y], radius } = board.rings[ringId];
-    await click(60 + x + Math.cos(angle) * radius, 430 + y + Math.sin(angle) * radius);
-  };
   const waitForEffects = (...kinds) => page.waitForFunction(kinds => {
     const effects = document.documentElement.dataset.velokityQaMechanicEffects?.split(",");
     return kinds.every(kind => effects?.includes(kind));
@@ -825,7 +800,7 @@ async function captureExpandedCampaign() {
     const frozen = iceBoard.rings.findIndex(ring => ring.ice);
     assert.ok(iceBoard.gear_links.some(link => link.includes(frozen)));
     await capture("ice-gear");
-    await tapRing(iceBoard, frozen, Math.PI / 2);
+    await dragRing(page, iceBoard, frozen, 1);
     await waitForBoard(page, 175, "playing", iceBoard.move_limit - 1);
     await waitForEffects("ice");
 
@@ -849,9 +824,12 @@ async function captureExpandedCampaign() {
       const canvas = document.querySelector("canvas");
       return canvas.width === 720 && canvas.height === 1280 && devicePixelRatio === 1;
     });
-    for (let step = 1; step <= 3; step++) {
-      await tapRing(chainBoard, 0, Math.PI / 2);
-      await waitForBoard(page, 115, "playing", chainBoard.move_limit - step);
+    for (const [index, [ring, direction]] of chainBoard.solution.entries()) {
+      await dragRing(page, chainBoard, ring, direction);
+      await waitForBoard(page, 115, index + 1 === chainBoard.optimum ? "won" : "playing",
+        chainBoard.move_limit - index - 1);
+      const effects = await page.locator("html").getAttribute("data-velokity-qa-mechanic-effects");
+      if (effects.includes("chain") && effects.includes("lock")) break;
     }
     await waitForEffects("chain", "lock");
 
@@ -910,8 +888,15 @@ async function verifyTouch() {
     await waitForScreen(page, "map");
     await canvas.tap({ position: { x: 180, y: 229 } });
     await waitForBoard(page, 1);
-    // Touch 23 CSS px inside the visible ring's centerline.
-    await canvas.tap({ position: { x: 256, y: 348 } });
+    const points = ringDragPath(opening, 1, 1, { scale: 0.5 }).map(([x, y]) => ({ x, y }));
+    await canvas.tap({ position: points[0] });
+    await waitForBoard(page, 1);
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [points[0]] });
+    for (const point of points.slice(1)) {
+      await devtools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point] });
+    }
+    await devtools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await waitForBoard(page, 1, "playing", 3);
     assert.deepEqual(errors, [], "Touch gameplay logged errors or warnings");
     console.log("Verified touch gameplay");
@@ -949,7 +934,7 @@ async function capture({ name, viewport, locale, qa, bridge }) {
     });
     assert.match(renderer ?? "", /SwiftShader/i);
     assert.equal(await page.locator("html").getAttribute("data-velokity-qa-locale"), qa ? "en" : null);
-    const screenshot = await canvas.screenshot();
+    const screenshot = await captureCanvas(page, canvas);
     assert(screenshot.length > 5000 && screenshot.length < 1_000_000, "Unexpected screenshot size");
     await writeFile(join(output, `${name}.png`), screenshot);
     if (qa && bridge === "fixture") {
@@ -958,7 +943,7 @@ async function capture({ name, viewport, locale, qa, bridge }) {
       await canvas.click({ position: { x: 234, y: 1128 } });
       await page.waitForFunction(() => window.velokityPortalFixture.saved()?.settings.language === "id");
       await page.waitForFunction(() => document.documentElement.dataset.velokityQaLocale === "id");
-      await writeFile(join(output, "title-id.png"), await canvas.screenshot());
+      await writeFile(join(output, "title-id.png"), await captureCanvas(page, canvas));
       await openGame(page, url, "title");
       assert.equal(await page.locator("html").getAttribute("data-velokity-qa-locale"), "id");
     }

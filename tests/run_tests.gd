@@ -64,12 +64,12 @@ func _run() -> void:
 	await ShopTests.run(check, self)
 	await PlaytestTests.run(check, self)
 	MechanicsTests.run(check)
-	RingWeaveTests.run(check)
+	RingWeaveTests.run(check, self)
 	DirAccess.remove_absolute(TEST_SAVE)
 	save.storage_path = original_path
 	save.data = original_data
 	RingCoreTests.run(check)
-	RingFeelTests.run(check)
+	RingFeelTests.run(check, self)
 	KingJuiceTests.run(check, self)
 	print("Game tests: %d passed, %d failed" % [_checks - _failures, _failures])
 	quit(1 if _failures else 0)

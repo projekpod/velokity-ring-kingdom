@@ -8,9 +8,9 @@ PUZZLE_TITLE,Royal Ring Lock,Gembok Cincin Kerajaan
 PUZZLE_BACK,Title,Menu utama
 PUZZLE_RESTART,Restart,Ulangi
 PUZZLE_MOVES,Moves left: %d,Sisa langkah: %d
-PUZZLE_TURN,Tap to turn clockwise. Drag to turn either way.,Ketuk untuk putar ke kanan. Seret ke kedua arah.
+PUZZLE_TURN,Drag a ring to turn it either way.,Seret cincin untuk memutarnya ke kedua arah.
 PUZZLE_GEARS,Linked rings turn in opposite directions.,Cincin tertaut berputar berlawanan arah.
-PUZZLE_TUTORIAL,"For each overlapping ring, line up a gap with one crossing.","Untuk tiap cincin yang bersilangan, sejajarkan celah dengan salah satu titik potong."
+PUZZLE_TUTORIAL,"Drag a ring until its own gap lines up at one crossing with each neighbor.","Seret cincin hingga celahnya sejajar dengan satu titik silang pada tiap cincin tetangga."
 PUZZLE_WON,Lock opened!,Gembok terbuka!
 PUZZLE_WON_DETAIL,You freed all the rings.,Semua cincin berhasil dilepas.
 PUZZLE_LOST,Out of moves,Langkah habis
@@ -168,7 +168,7 @@ MECHANIC_DOUBLE_GAP_TIP,Either gap can cover a crossing. Check that every neighb
 MECHANIC_CHAIN,Chains,Rantai
 MECHANIC_CHAIN_TIP,A chained ring stays until all the rings attached to its chain are gone.,Ring berantai baru lepas setelah semua ring yang terikat padanya hilang.
 MECHANIC_ICE,Ice,Es
-MECHANIC_ICE_TIP,Tap the frozen ring to crack its ice. This costs one move. Frozen rings cannot turn even with gears.,Ketuk ring beku untuk memecahkan es dengan satu langkah. Roda gigi juga tidak bisa memutar ring beku.
+MECHANIC_ICE_TIP,Drag the frozen ring one step to crack its ice. Frozen rings cannot turn even with gears.,Seret cincin beku satu langkah untuk memecahkan es. Roda gigi juga tidak bisa memutar cincin beku.
 MECHANIC_KEY_LOCK,Key and Lock,Kunci dan Gembok
 MECHANIC_KEY_LOCK_TIP,Free the ring marked with a key to unlock its partner. The locked ring cannot turn before that.,Lepaskan ring beremblem kunci untuk membuka pasangannya. Ring bergembok belum bisa diputar.
 MECHANIC_LOCKED,Free the ring marked with the key first.,Lepaskan dulu ring beremblem kunci.

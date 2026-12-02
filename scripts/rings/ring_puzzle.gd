@@ -35,15 +35,17 @@ var rings: Array[Ring]
 var gear_links: Array[Vector2i]
 var remaining: Array[int] = []
 var pending: Array[int] = []
+var board_scale: float
 var moves_left: int
 var status: Status
 
 var _crossings: Array[Dictionary] = []
 
 
-func _init(initial_rings: Array[Ring], links: Array[Vector2i], move_limit: int) -> void:
+func _init(initial_rings: Array[Ring], links: Array[Vector2i], move_limit: int, layout_scale := 1.0) -> void:
 	rings = initial_rings
 	gear_links = links
+	board_scale = layout_scale
 	moves_left = move_limit
 	for ring_id in rings.size():
 		remaining.append(ring_id)

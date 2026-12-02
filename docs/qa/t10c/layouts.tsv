@@ -1,0 +1,297 @@
+level	geometry	board_scale	pairs_before	pairs_after	changed_pairs	changed_starting_detents	new_solution
+2	centers/radii	1.0	2	3	1	0	0
+4	centers/radii and scale	1.71	4	4	0	0	0
+5	centers/radii	1.0	3	3	0	0	0
+6	centers/radii	1.0	6	6	0	0	0
+7	centers/radii	1.0	8	10	2	0	1
+9	centers/radii	1.0	3	3	0	0	0
+10	centers/radii	1.0	3	3	0	0	0
+11	centers/radii	1.0	4	6	2	0	0
+12	centers/radii	1.0	2	2	0	0	0
+14	centers/radii	1.0	7	10	3	0	1
+15	centers/radii	1.0	1	1	0	0	0
+16	centers/radii	1.0	3	3	0	0	0
+17	centers/radii	1.0	3	3	0	0	0
+18	centers/radii	1.0	4	5	1	0	0
+19	centers/radii and scale	1.83	9	9	0	0	0
+20	centers/radii	1.0	8	8	0	0	0
+21	centers/radii	1.0	4	4	0	0	1
+22	centers/radii	1.0	3	3	0	0	0
+23	centers/radii	1.0	9	15	6	0	1
+24	centers/radii	1.0	2	2	0	0	0
+25	centers/radii and scale	2.2	5	5	0	0	0
+26	centers/radii and scale	1.44	11	11	0	0	0
+27	centers/radii	1.0	8	10	2	0	1
+28	scale only	1.83	8	8	0	0	0
+29	centers/radii	1.0	5	5	0	0	1
+30	centers/radii	1.0	10	10	0	0	0
+31	centers/radii	1.0	3	3	0	0	0
+32	centers/radii	1.0	5	5	0	0	0
+33	centers/radii	1.0	7	7	0	0	1
+34	centers/radii and scale	1.45	7	7	0	0	0
+35	centers/radii and scale	1.43	8	9	1	0	1
+36	scale only	2.07	9	9	0	0	0
+37	scale only	3.05	9	9	0	0	0
+38	centers/radii	1.0	9	9	0	0	0
+39	centers/radii and scale	1.08	5	5	0	0	1
+40	centers/radii	1.0	3	3	0	0	0
+41	scale only	2.32	7	7	0	0	0
+42	scale only	2.0	4	4	0	0	0
+43	centers/radii and scale	2.24	8	7	1	0	1
+44	centers/radii	1.0	9	15	6	0	1
+45	centers/radii and scale	1.93	11	11	0	0	1
+46	centers/radii	1.0	4	6	2	0	1
+47	scale only	3.12	7	7	0	0	0
+48	centers/radii	1.0	9	10	1	0	1
+49	centers/radii	1.0	10	15	5	0	1
+50	centers/radii	1.0	9	9	0	0	0
+51	centers/radii	1.0	3	3	0	0	0
+52	centers/radii	1.0	7	10	3	0	1
+53	centers/radii	1.0	5	5	0	0	0
+54	centers/radii	1.0	8	8	0	0	0
+55	centers/radii and scale	2.0	10	10	0	0	1
+56	scale only	2.08	8	8	0	0	0
+57	centers/radii	1.0	5	5	0	0	1
+58	centers/radii and scale	1.45	9	9	0	0	1
+59	centers/radii	1.0	9	9	0	0	0
+60	centers/radii	1.0	4	6	2	0	0
+61	centers/radii	1.0	8	15	7	0	1
+62	centers/radii and scale	1.43	5	5	0	0	0
+63	centers/radii and scale	2.88	13	13	0	0	0
+64	centers/radii and scale	2.07	7	7	0	0	1
+65	centers/radii	1.0	9	9	0	0	0
+66	centers/radii	1.0	11	11	0	0	0
+67	centers/radii and scale	1.7	11	11	0	0	0
+68	centers/radii and scale	1.99	11	11	0	0	1
+69	centers/radii	1.0	7	7	0	0	1
+70	centers/radii	1.0	12	12	0	0	0
+71	centers/radii	1.0	7	7	0	0	0
+72	centers/radii	1.0	9	15	6	0	1
+73	centers/radii and scale	1.44	7	7	0	0	1
+74	centers/radii and scale	1.42	4	5	1	0	1
+75	centers/radii	1.0	9	9	0	0	1
+76	centers/radii and scale	2.29	12	9	3	0	1
+77	centers/radii and scale	1.72	9	11	2	0	1
+78	centers/radii and scale	1.67	9	9	0	0	1
+79	centers/radii and scale	1.71	9	9	0	0	1
+80	centers/radii	1.0	9	9	0	0	0
+81	centers/radii	1.0	11	11	0	0	1
+82	centers/radii and scale	1.67	8	8	0	0	0
+83	centers/radii	1.0	7	7	0	0	0
+84	centers/radii and scale	2.67	14	14	0	0	1
+85	centers/radii	1.0	9	9	0	0	1
+86	centers/radii	1.0	9	9	0	0	0
+87	scale only	1.96	11	11	0	0	0
+88	centers/radii	1.0	10	10	0	0	1
+89	centers/radii and scale	2.68	7	7	0	0	0
+90	centers/radii and scale	1.42	9	9	0	0	1
+91	centers/radii	1.0	10	10	0	0	0
+92	centers/radii and scale	2.19	8	15	7	0	1
+93	centers/radii and scale	2.02	9	10	1	0	1
+94	scale only	2.22	11	11	0	0	0
+95	scale only	2.12	10	10	0	0	0
+96	centers/radii and scale	1.12	4	4	0	0	1
+97	centers/radii and scale	1.7	11	11	0	1	1
+98	centers/radii	1.0	8	15	7	0	1
+99	centers/radii	1.0	9	9	0	0	1
+100	centers/radii and scale	2.4	16	14	2	0	1
+101	scale only	1.91	11	11	0	0	0
+102	centers/radii	1.0	9	9	0	0	0
+103	centers/radii and scale	1.68	9	9	0	0	1
+104	scale only	2.78	9	9	0	0	0
+105	centers/radii	1.0	4	4	0	0	0
+106	centers/radii	1.0	10	10	0	0	0
+107	centers/radii and scale	1.98	10	8	2	0	1
+108	centers/radii	1.0	12	12	0	0	0
+109	centers/radii and scale	1.38	9	9	0	0	1
+110	centers/radii and scale	1.19	7	7	0	1	1
+111	centers/radii and scale	1.72	12	11	1	0	1
+112	centers/radii	1.0	11	11	0	0	0
+113	centers/radii and scale	2.17	15	15	0	0	1
+114	scale only	1.81	13	13	0	0	0
+115	scale only	2.97	9	9	0	0	0
+116	centers/radii	1.0	9	9	0	0	0
+117	centers/radii and scale	1.3	7	7	0	0	1
+118	centers/radii and scale	1.96	11	11	0	0	1
+119	centers/radii and scale	1.62	7	7	0	0	1
+120	centers/radii and scale	1.29	12	10	2	0	0
+121	centers/radii and scale	1.18	5	6	1	0	1
+122	centers/radii	1.0	9	9	0	0	0
+123	centers/radii and scale	2.2	8	7	1	0	1
+124	centers/radii and scale	2.72	7	7	0	1	0
+125	centers/radii and scale	2.55	8	8	0	0	0
+126	scale only	1.78	9	9	0	0	0
+127	centers/radii and scale	2.19	14	14	0	0	1
+128	scale only	2.09	13	13	0	0	0
+129	centers/radii and scale	2.55	8	8	0	0	1
+130	centers/radii and scale	1.7	15	14	1	1	1
+131	centers/radii	1.0	9	9	0	0	0
+132	centers/radii and scale	1.98	10	9	1	0	1
+133	scale only	2.88	14	14	0	0	0
+134	centers/radii and scale	1.97	10	10	0	0	0
+135	centers/radii and scale	1.43	11	11	0	0	1
+136	centers/radii and scale	1.93	9	9	0	0	0
+137	centers/radii	1.0	7	7	0	0	1
+138	scale only	2.81	13	13	0	0	0
+139	centers/radii and scale	3.51	10	10	0	0	1
+140	centers/radii and scale	1.99	9	9	0	0	0
+141	centers/radii and scale	1.78	11	11	0	0	0
+142	centers/radii	1.0	10	15	5	0	1
+143	centers/radii	1.0	11	11	0	0	0
+144	centers/radii and scale	1.94	14	14	0	0	0
+145	centers/radii	1.0	8	14	6	0	1
+146	centers/radii and scale	2.29	11	11	0	0	1
+147	centers/radii and scale	1.63	9	15	6	0	1
+148	centers/radii and scale	2.62	16	8	8	0	1
+149	centers/radii and scale	1.97	11	11	0	0	0
+150	scale only	1.46	9	9	0	0	0
+151	centers/radii and scale	1.7	14	13	1	1	1
+152	centers/radii and scale	1.01	9	9	0	0	0
+153	scale only	2.39	10	10	0	0	0
+154	centers/radii and scale	2.6	9	9	0	0	1
+155	centers/radii and scale	1.64	12	12	0	0	1
+156	centers/radii and scale	1.45	13	13	0	0	0
+157	centers/radii and scale	1.45	16	15	1	0	1
+158	scale only	2.95	14	14	0	0	0
+159	centers/radii and scale	2.16	12	12	0	0	1
+160	centers/radii and scale	1.94	16	16	0	1	1
+161	centers/radii and scale	1.01	11	11	0	0	0
+162	centers/radii and scale	2.89	9	9	0	0	0
+163	centers/radii and scale	2.0	10	10	0	0	1
+164	centers/radii and scale	2.29	14	14	0	0	0
+165	centers/radii	1.0	9	9	0	0	0
+166	centers/radii and scale	2.28	10	10	0	0	0
+167	centers/radii	1.0	7	6	1	0	1
+168	centers/radii and scale	2.68	10	10	0	0	0
+169	centers/radii and scale	2.89	10	10	0	0	1
+170	centers/radii	1.0	5	5	0	0	1
+171	scale only	2.32	9	9	0	0	0
+172	centers/radii and scale	1.68	14	13	1	1	1
+173	centers/radii and scale	3.62	8	9	1	0	1
+174	centers/radii	1.0	9	9	0	0	1
+175	scale only	2.44	9	9	0	0	0
+176	centers/radii and scale	3.08	10	10	0	0	0
+177	centers/radii and scale	2.62	9	9	0	0	0
+178	centers/radii and scale	1.81	16	15	1	0	1
+179	centers/radii and scale	1.01	11	10	1	0	1
+180	centers/radii and scale	2.98	4	4	0	1	1
+181	centers/radii and scale	1.66	9	9	0	0	1
+182	centers/radii and scale	1.45	13	14	1	0	0
+183	centers/radii and scale	1.45	12	12	0	0	0
+184	centers/radii and scale	1.74	9	9	0	0	1
+185	centers/radii	1.0	9	9	0	0	1
+186	centers/radii and scale	1.46	14	14	0	0	0
+187	centers/radii and scale	1.45	14	14	0	0	1
+188	scale only	3.15	9	9	0	0	0
+189	centers/radii and scale	2.27	9	9	0	0	0
+190	centers/radii and scale	1.82	10	10	0	0	1
+191	centers/radii and scale	1.72	10	10	0	0	1
+192	centers/radii and scale	2.07	14	14	0	0	0
+193	centers/radii and scale	1.64	10	10	0	0	0
+194	scale only	3.74	13	13	0	0	0
+195	centers/radii and scale	1.71	9	8	1	0	1
+196	centers/radii and scale	1.63	9	15	6	1	1
+197	centers/radii and scale	1.72	19	18	1	0	1
+198	scale only	2.39	11	11	0	0	0
+199	centers/radii and scale	1.44	11	11	0	0	1
+200	scale only	2.89	14	14	0	0	0
+201	centers/radii and scale	2.12	10	10	0	1	1
+202	centers/radii and scale	1.72	17	17	0	0	0
+203	centers/radii and scale	1.41	14	14	0	0	0
+204	centers/radii	1.0	11	11	0	0	0
+205	centers/radii and scale	2.94	9	9	0	0	0
+206	centers/radii and scale	1.71	12	12	0	0	0
+207	centers/radii and scale	1.32	10	10	0	0	0
+208	centers/radii and scale	2.13	4	4	0	1	1
+209	centers/radii	1.0	13	13	0	0	0
+210	centers/radii and scale	1.38	9	9	0	0	1
+211	centers/radii and scale	2.69	11	11	0	0	0
+212	centers/radii and scale	1.94	10	10	0	0	1
+213	centers/radii and scale	1.71	19	18	1	0	0
+214	scale only	2.7	14	14	0	0	0
+215	centers/radii and scale	2.26	15	14	1	0	0
+216	scale only	2.77	9	9	0	0	0
+217	centers/radii and scale	3.34	13	13	0	0	1
+218	centers/radii and scale	2.05	14	14	0	0	1
+219	centers/radii and scale	1.81	9	9	0	0	0
+220	scale only	1.73	10	10	0	0	0
+221	centers/radii and scale	1.66	4	4	0	1	0
+222	scale only	2.24	9	9	0	0	0
+223	scale only	2.67	13	13	0	0	0
+224	centers/radii and scale	1.54	9	9	0	0	0
+225	centers/radii and scale	1.44	6	6	0	0	0
+226	centers/radii	1.0	8	8	0	0	1
+227	scale only	3.04	9	9	0	0	0
+228	centers/radii and scale	2.21	9	9	0	0	1
+229	centers/radii and scale	3.09	9	8	1	3	1
+230	centers/radii	1.0	9	9	0	0	1
+231	scale only	2.11	13	13	0	0	0
+232	centers/radii and scale	1.86	10	10	0	0	1
+233	centers/radii and scale	1.71	15	15	0	0	1
+234	centers/radii and scale	1.67	12	12	0	0	1
+235	centers/radii	1.0	10	10	0	0	1
+236	centers/radii and scale	2.61	9	9	0	0	0
+237	centers/radii and scale	1.45	8	9	1	0	0
+238	scale only	2.42	10	10	0	0	0
+239	centers/radii and scale	1.95	18	14	4	0	1
+240	centers/radii and scale	1.69	9	9	0	1	1
+241	centers/radii	1.0	12	12	0	0	0
+242	centers/radii	1.0	10	10	0	0	1
+243	centers/radii and scale	1.72	9	9	0	0	1
+244	centers/radii	1.0	10	10	0	0	1
+245	centers/radii and scale	2.32	4	4	0	0	1
+246	centers/radii and scale	1.71	14	14	0	0	1
+247	centers/radii and scale	2.64	14	14	0	0	1
+248	scale only	2.6	14	14	0	0	0
+249	centers/radii	1.0	9	9	0	0	1
+250	centers/radii and scale	2.66	19	14	5	1	1
+251	centers/radii and scale	1.79	11	12	1	0	0
+252	centers/radii and scale	1.69	13	13	0	0	0
+253	scale only	3.04	14	14	0	0	0
+254	centers/radii and scale	2.69	18	12	6	0	1
+255	centers/radii and scale	1.99	9	9	0	0	1
+256	centers/radii and scale	3.0	9	9	0	1	1
+257	centers/radii and scale	1.45	9	9	0	0	1
+258	centers/radii and scale	1.45	15	14	1	0	1
+259	scale only	2.8	14	14	0	0	0
+260	centers/radii and scale	1.55	9	14	5	0	1
+261	centers/radii	1.0	7	7	0	0	1
+262	centers/radii and scale	1.92	13	7	6	0	1
+263	centers/radii and scale	1.68	15	15	0	0	0
+264	centers/radii and scale	2.15	16	15	1	1	1
+265	centers/radii and scale	1.92	13	14	1	0	1
+266	centers/radii and scale	1.68	9	9	0	1	1
+267	centers/radii and scale	2.63	12	12	0	0	0
+268	centers/radii and scale	2.0	13	13	0	0	0
+269	centers/radii and scale	1.99	15	15	0	0	1
+270	centers/radii and scale	2.39	9	7	2	0	0
+271	centers/radii	1.0	11	11	0	0	1
+272	centers/radii and scale	1.46	9	15	6	1	1
+273	centers/radii and scale	3.09	8	8	0	0	0
+274	centers/radii and scale	3.01	11	11	0	0	0
+275	centers/radii and scale	3.09	9	9	0	0	0
+276	centers/radii and scale	3.04	10	10	0	0	0
+277	scale only	3.0	9	9	0	0	0
+278	centers/radii and scale	1.69	10	9	1	1	1
+279	scale only	3.77	9	9	0	0	0
+280	centers/radii and scale	3.63	14	13	1	0	1
+281	centers/radii and scale	1.7	18	18	0	0	1
+282	centers/radii	1.0	9	9	0	0	0
+283	centers/radii	1.0	11	11	0	0	1
+284	scale only	2.05	12	12	0	0	0
+285	centers/radii	1.0	10	10	0	0	1
+286	scale only	2.9	9	9	0	0	0
+287	centers/radii and scale	1.7	14	14	0	0	1
+288	centers/radii and scale	2.14	17	14	3	4	1
+289	centers/radii and scale	1.83	15	15	0	0	1
+290	centers/radii and scale	2.59	9	9	0	0	1
+291	centers/radii and scale	1.6	9	9	0	1	1
+292	centers/radii and scale	1.7	16	14	2	1	1
+293	centers/radii and scale	1.9	9	9	0	0	0
+294	centers/radii and scale	1.89	13	13	0	0	0
+295	centers/radii and scale	1.45	10	10	0	0	1
+296	centers/radii	1.0	9	9	0	0	1
+297	centers/radii and scale	1.45	12	12	0	0	0
+298	centers/radii and scale	2.04	16	15	1	0	1
+299	centers/radii and scale	1.86	9	9	0	1	1
+300	centers/radii and scale	2.47	14	14	0	1	1

@@ -6,53 +6,41 @@ const PAIR_COUNT := 28
 const TUBE := 17.0
 # Include the shader's 0.85 px antialias fringe with a small numerical margin.
 const EXTENT := TUBE + 0.86
+const VISIBLE_MARGIN := 5.0
+const EDGE := 0.85
 const EPSILON := 0.001
 
 var planes := PackedVector4Array()
-var merged_crossings := 0
-var overlap_triples := 0
-var preferred_cycles := 0
-var reversed_crossings := 0
-
-var _split := 0
-var _constraints: Array[Vector2i] = []
+var uses_fallback := false
 
 
 func _init(rings: Array[Puzzle.Ring]) -> void:
 	planes.resize(PAIR_COUNT)
 	for first in rings.size():
 		for second in range(first + 1, rings.size()):
-			var pair := pair_index(first, second)
 			var a := rings[first]
 			var b := rings[second]
 			var axis := b.center - a.center
 			var distance := axis.length()
-			var inside := absf(a.radius - b.radius)
-			var outside := a.radius + b.radius
-			var crossing := inside < distance and distance < outside
-			# The two lenses can meet only on the center axis. On that axis the
-			# tube intervals meet within two extents of internal or external tangency.
-			var separate := crossing and minf(distance - inside, outside - distance) > 2.0 * EXTENT
-			if separate:
-				var normal := axis.orthogonal() / distance
-				planes[pair] = Vector4(normal.x, normal.y, -normal.dot(a.center), 0.0)
-				_split |= 1 << pair
-			else:
-				planes[pair] = Vector4(0.0, 0.0, 1.0, 0.0)
-				merged_crossings += int(crossing)
-	_collect_constraints(rings)
-	var reversed := _solve(0, 0)
-	# An out-of-catalog layout may have no acyclic assignment with every
-	# lens alternating. Its stable fallback is one common order everywhere.
-	if reversed < 0:
-		for first in rings.size():
-			for second in range(first + 1, rings.size()):
-				planes[pair_index(first, second)] = Vector4(0.0, 0.0, 1.0, 0.0)
-		return
-	for pair in PAIR_COUNT:
-		if reversed & (1 << pair):
-			planes[pair] = -planes[pair]
-			reversed_crossings += int((_split & (1 << pair)) != 0)
+			if distance <= EPSILON or absf(lens_clearance(a, b)) <= 2.0 * EXTENT:
+				_use_fallback()
+				return
+			var normal := axis.orthogonal() / distance
+			planes[pair_index(first, second)] = Vector4(normal.x, normal.y, -normal.dot(a.center), 0.0)
+	if _has_cycle(rings):
+		_use_fallback()
+
+
+static func lens_clearance(a: Puzzle.Ring, b: Puzzle.Ring) -> float:
+	var distance := a.center.distance_to(b.center)
+	# Lenses can meet only on the center axis, where the annuli span two extents.
+	return minf(distance - absf(a.radius - b.radius), a.radius + b.radius - distance)
+
+
+func _use_fallback() -> void:
+	# Keep authoring and other out-of-catalog boards drawable with a total order.
+	uses_fallback = true
+	planes.fill(Vector4(0.0, 0.0, 1.0, 0.0))
 
 
 static func pair_index(first: int, second: int) -> int:
@@ -71,22 +59,22 @@ func _on_second_side(pair: int, point: Vector2) -> bool:
 	return Vector2(plane.x, plane.y).dot(point) + plane.z < 0.0
 
 
-func _collect_constraints(rings: Array[Puzzle.Ring]) -> void:
+func _has_cycle(rings: Array[Puzzle.Ring]) -> bool:
 	var boundaries: Array[Vector3] = []
 	for ring in rings:
 		for edge in [maxf(0.0, ring.radius - EXTENT), ring.radius + EXTENT]:
 			boundaries.append(Vector3(ring.center.x, ring.center.y, edge))
-	var seen := {}
-	var triples := {}
 	# Each component of three closed annuli has a boundary vertex, or an
 	# entire boundary circle. Intersections and one point per circle cover both.
 	for first in boundaries.size():
 		var circle := boundaries[first]
-		_add_constraints(Vector2(circle.x + circle.z, circle.y), rings, seen, triples)
+		if _cyclic_at(Vector2(circle.x + circle.z, circle.y), rings):
+			return true
 		for second in range(first + 1, boundaries.size()):
 			for point in _intersections(circle, boundaries[second]):
-				_add_constraints(point, rings, seen, triples)
-	overlap_triples = triples.size()
+				if _cyclic_at(point, rings):
+					return true
+	return false
 
 
 static func _intersections(a: Vector3, b: Vector3) -> PackedVector2Array:
@@ -102,68 +90,23 @@ static func _intersections(a: Vector3, b: Vector3) -> PackedVector2Array:
 	return [midpoint + half_chord, midpoint - half_chord]
 
 
-func _add_constraints(point: Vector2, rings: Array[Puzzle.Ring], seen: Dictionary, triples: Dictionary) -> void:
+func _cyclic_at(point: Vector2, rings: Array[Puzzle.Ring]) -> bool:
 	var hits: Array[int] = []
 	for index in rings.size():
 		var ring := rings[index]
 		if absf(point.distance_to(ring.center) - ring.radius) <= EXTENT + EPSILON:
 			hits.append(index)
-	if hits.size() < 3:
-		return
 	for first in hits.size() - 2:
 		for second in range(first + 1, hits.size() - 1):
 			for third in range(second + 1, hits.size()):
-				var a := pair_index(hits[first], hits[second])
-				var b := pair_index(hits[first], hits[third])
-				var c := pair_index(hits[second], hits[third])
-				var mask := (1 << a) | (1 << b) | (1 << c)
-				var cycle := 1 << b
-				for pair in [a, b, c]:
-					if _on_second_side(pair, point):
-						cycle ^= 1 << pair
-				# Both directed cycles are forbidden. Store the two complementary
-				# assignments as one mask/value entry.
-				cycle = mini(cycle, mask ^ cycle)
-				var constraint := Vector2i(mask, cycle)
-				if not seen.has(constraint):
-					_constraints.append(constraint)
-					seen[constraint] = true
-					preferred_cycles += int(cycle == 0)
-				triples[mask] = true
-
-
-func _solve(assigned: int, reversed: int) -> int:
-	while true:
-		var pending := 0
-		var propagated := false
-		for constraint in _constraints:
-			var mask := constraint.x
-			var mismatch := (reversed ^ constraint.y) & mask & assigned
-			if mismatch != 0 and mismatch != (mask & assigned):
-				continue  # Both cycles already have a differing bit.
-			var unknown := mask & ~assigned
-			if unknown == 0:
-				return -1
-			if (unknown & (unknown - 1)) == 0:
-				var banned := constraint.y if mismatch == 0 else mask ^ constraint.y
-				reversed |= unknown & ~banned
-				assigned |= unknown
-				propagated = true
-			else:
-				pending |= unknown
-		if propagated:
-			continue
-		if pending == 0:
-			return reversed
-		# Prefer the existing first-crossing convention before choosing the
-		# depth of merged lenses. Pair IDs supply a stable tie break.
-		var choices := pending & _split
-		if choices == 0:
-			choices = pending
-		var bit := choices & -choices
-		var keep := _solve(assigned | bit, reversed)
-		return keep if keep >= 0 else _solve(assigned | bit, reversed | bit)
-	return -1
+				var a := hits[first]
+				var b := hits[second]
+				var c := hits[third]
+				var first_side := _on_second_side(pair_index(a, b), point)
+				if first_side == _on_second_side(pair_index(b, c), point) \
+						and first_side != _on_second_side(pair_index(a, c), point):
+					return true
+	return false
 
 
 static func rounded_gap(gap: Vector2, radius: float, shown: float) -> Vector4:

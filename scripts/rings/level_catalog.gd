@@ -32,4 +32,4 @@ static func create_puzzle(level: Dictionary) -> Puzzle:
 	var links: Array[Vector2i] = []
 	for link: Array in level.gear_links:
 		links.append(Vector2i(int(link[0]), int(link[1])))
-	return Puzzle.new(rings, links, int(level.move_limit))
+	return Puzzle.new(rings, links, int(level.move_limit), float(level.get("board_scale", 1.0)))

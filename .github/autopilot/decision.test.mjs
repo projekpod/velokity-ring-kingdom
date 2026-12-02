@@ -35,4 +35,7 @@ test("the branch maps to its exact top-level task, including a letter suffix", (
   assert.equal(roadmapTaskDone(roadmap.replace("[ ] T12b", "[X] T12b"), "codex/t12b-autopilot"), true);
   assert.equal(roadmapTaskDone("- [x] T13: Content", "codex/t13/content"), true);
   assert.equal(roadmapTaskDone(roadmap, "codex/cleanup"), false);
+  const ringRoadmap = "- [x] T10 Release kit\n- [x] T10b Ring weave\n- [ ] T10c Honest weave";
+  assert.equal(roadmapTaskDone(ringRoadmap, "codex/t10c-honest-weave"), false);
+  assert.equal(roadmapTaskDone(ringRoadmap.replace("[ ] T10c", "[x] T10c"), "codex/t10c-honest-weave"), true);
 });

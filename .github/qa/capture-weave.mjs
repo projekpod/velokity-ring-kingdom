@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { launch, openGame, watchErrors } from "./browser.mjs";
+import { captureCanvas, dragRing, launch, openGame, watchErrors } from "./browser.mjs";
 
-const [gameUrl, output] = process.argv.slice(2);
-assert(gameUrl && output, "Usage: node .github/qa/capture-weave.mjs <Web QA index URL> <output directory>");
+const [gameUrl, output, restLevels] = process.argv.slice(2);
+assert(gameUrl && output, "Usage: node .github/qa/capture-weave.mjs <Web QA index URL> <output directory> [comma-separated rest levels]");
 const fixture = await readFile(new URL("portal-fixture.js", import.meta.url), "utf8");
 const catalog = JSON.parse(await readFile(new URL("../../data/levels/catalog.json", import.meta.url), "utf8"));
-const boards = [225, 251, 174, 148, 197, 202, 264];
+const boards = restLevels ? restLevels.split(",").map(Number) : [225, 251, 174, 148, 197, 202, 264];
 const motionBoard = 197;
 const browser = await launch();
 
@@ -50,7 +50,7 @@ try {
   }
 
   async function capture(name) {
-    const png = await canvas.screenshot();
+    const png = await captureCanvas(page, canvas);
     assert.equal(png.readUInt32BE(16), 720);
     assert.equal(png.readUInt32BE(20), 1280);
     await writeFile(join(output, `${name}.png`), png);
@@ -62,33 +62,32 @@ try {
     await capture(`level-${level}-rest`);
   }
 
-  const ring = catalog.levels[motionBoard - 1].rings[7];
-  const point = angle => ({
-    x: 60 + ring.center[0] + Math.cos(angle) * ring.radius,
-    y: 430 + ring.center[1] + Math.sin(angle) * ring.radius,
-  });
-  const start = point(5 * Math.PI / 3);
-  for (const phase of ["drag", "slide"]) {
-    await openBoard(motionBoard, phase);
-    await waitForBoard(motionBoard);
-    if (phase === "drag") {
-      const end = point(5 * Math.PI / 3 + Math.PI / 18);
-      await page.mouse.move(start.x, start.y);
-      await page.mouse.down();
-      await page.mouse.move(end.x, end.y);
-    } else {
-      await page.mouse.click(start.x, start.y);
+  if (!restLevels) {
+    const board = catalog.levels[motionBoard - 1];
+    const ringId = board.rings.findIndex(ring => !ring.ice && ring.lock === undefined);
+    assert(ringId >= 0);
+    for (const phase of ["drag", "slide"]) {
+      await openBoard(motionBoard, phase);
+      await waitForBoard(motionBoard);
+      // A partial detent can be captured while held and while springing back.
+      await dragRing(page, board, ringId, 1, { detents: phase === "drag" ? 0.37 : 0.63, hold: true });
+      if (phase === "slide") {
+        await page.evaluate(() => new Promise(resolve => {
+          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }));
+        await page.mouse.up();
+      }
+      await page.waitForFunction(phase => document.documentElement.dataset.velokityQaWeave === phase,
+        phase, { timeout: 30_000 });
+      const offset = Number(await page.locator("html").getAttribute("data-velokity-qa-weave-offset"));
+      assert(offset >= 0.20 && offset <= (phase === "drag" ? 0.45 : 0.60));
+      await capture(`level-${motionBoard}-${phase}`);
+      if (phase === "drag") await page.mouse.up();
+      console.log(`Captured ${phase} at ${offset} steps from the logical detent`);
     }
-    await page.waitForFunction(phase => document.documentElement.dataset.velokityQaWeave === phase,
-      phase, { timeout: 30_000 });
-    const offset = Number(await page.locator("html").getAttribute("data-velokity-qa-weave-offset"));
-    assert(offset >= 0.20 && offset <= (phase === "drag" ? 0.45 : 0.60));
-    await capture(`level-${motionBoard}-${phase}`);
-    if (phase === "drag") await page.mouse.up();
-    console.log(`Captured ${phase} at ${offset} steps from the logical detent`);
   }
   assert.deepEqual(errors, [], "Ring weave capture logged browser errors or warnings");
-  console.log("Captured seven resting boards and two moving boards at 720×1280");
+  console.log(`Captured ${boards.length} resting boards${restLevels ? "" : " and two moving boards"} at 720×1280`);
 } finally {
   await browser.close();
 }

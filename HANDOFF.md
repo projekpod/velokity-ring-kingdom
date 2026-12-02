@@ -1,5 +1,13 @@
 # Handoff
 
+## T10c honest weave
+
+Version 1.0.2 is on `codex/t10c-honest-weave`, branched from main at `348f929`. The catalog has 296 adjusted layouts. All 300 boards preserve their move budgets and minimum solution lengths. The renderer uses alternating depth at separated crossings and draws each gap guide in the owning ring’s color. Ring turns require a full drag detent in either direction. The booster selection, gear, ice, chain and key-lock controls are covered by the existing game flow tests and browser fixtures.
+
+[The T10c audit](docs/qa/t10c/audit.md) records the board-by-board changes, all baseline conflicts, and before/after evidence. The 1.0.2 replay checked 5,341 states with zero pair-order or release-appearance conflicts. All 1,950 free rings popped after the springs settled.
+
+The 1.0.2 local import and both Web exports finished without Godot errors or warnings. Godot passed 20,045 assertions, Python passed 17 tests and verified every A* proof, and Autopilot passed 13 tests. The Web build is 45,717,174 bytes (45.72 MB). Web QA is 45,717,206 bytes.
+
 ## T10b ring weave
 
 The 1.0.1 patch is on `codex/t10b-ring-weave`, based on main at `7a32fd1`. Ring overlaps use a fixed order per connected lens. Touching lenses share one order, and static triple-overlap constraints select an acyclic order before animation. Every separated pair still alternates. The preferred first crossing is reversed on 263 of the 1,808 separated pairs to resolve cyclic constraints. The shader adds a soft contact shadow using the same rounded tube silhouette and keeps two quadratic passes at most with eight rings.
@@ -56,6 +64,6 @@ T10 passed [Quality gates #34](https://github.com/projekpod/velokity-ring-kingdo
 
 ## Next steps
 
-1. Oz opens the T10b PR for review.
-2. Compare the captured intersections and playtest rotation and drag on a portal preview using 1.0.1.
-3. After approval, merge and upload the Web build, publish the privacy notice, and disclose the AI artwork on itch.io, Playgama and CrazyGames.
+1. Oz opens the T10c PR for Claude’s review.
+2. Playtest both drag directions and gap guides on the portal preview.
+3. After approval, merge, upload 1.0.2 and publish the privacy notice. Disclose the AI artwork on itch.io, Playgama and CrazyGames.

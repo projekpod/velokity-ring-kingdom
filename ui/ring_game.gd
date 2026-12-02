@@ -30,7 +30,6 @@ const SPRING := 14.0
 const SPRING_DRAG := 30.0
 const DAMPING := 0.78
 const SETTLED_STEPS := 0.02
-const DRAG_RESIST := 0.45
 const MOUSE_POINTER := -1
 const NO_POINTER := -2
 
@@ -692,7 +691,7 @@ func _pop_wave() -> void:
 		var ring := _puzzle.rings[ring_id]
 		var gap := ring.gaps[0]
 		var start := gap.x + _shown[ring_id] * Puzzle.STEP_ANGLE + gap.y
-		_juice.pop_ring(BOARD.position + ring.center, ring.radius, start, TAU - gap.y)
+		_juice.pop_ring(BOARD.position + ring.center / _puzzle.board_scale, ring.radius / _puzzle.board_scale, start, TAU - gap.y)
 		_combo_count += 1
 	Audio.play_effect(&"ring_pop")
 	Settings.vibrate(&"pop")
@@ -874,6 +873,8 @@ func _animate_rings(delta: float) -> bool:
 		if absf(target - _shown[ring_id]) > SETTLED_STEPS or absf(_speed[ring_id]) > 0.3:
 			settled = false
 		elif _live[ring_id] == 0.0:
+			if _shown[ring_id] != target:
+				queue_redraw()
 			_shown[ring_id] = target
 			_speed[ring_id] = 0.0
 	for ring_id: int in _appearing.keys():
@@ -956,12 +957,6 @@ func _press_or_release(pointer: int, point: Vector2, pressed: bool) -> void:
 		_drag(point)
 		_pointer = NO_POINTER
 		_clear_live()
-		if not _dragging and point.distance_to(_press_position) < DRAG_SLOP * _stage_scale:
-			if _puzzle.is_locked(_pressed_ring):
-				_message = tr("MECHANIC_LOCKED")
-				_refresh_interface()
-			else:
-				_turn(_pressed_ring, 1)
 		accept_event()
 
 
@@ -970,7 +965,7 @@ func _hit_ring(point: Vector2) -> int:
 	var best_distance := HIT_RADIUS
 	for ring_id in _puzzle.remaining:
 		var ring := _puzzle.rings[ring_id]
-		var distance := absf(point.distance_to(ring.center) - ring.radius)
+		var distance := absf(point.distance_to(ring.center / _puzzle.board_scale) - ring.radius / _puzzle.board_scale)
 		if distance <= best_distance:
 			best_distance = distance
 			closest = ring_id
@@ -978,13 +973,19 @@ func _hit_ring(point: Vector2) -> int:
 
 
 func _ring_center(ring_id: int) -> Vector2:
-	return _layout.position + (BOARD.position + _puzzle.rings[ring_id].center) * _stage_scale
+	return _layout.position + (BOARD.position + _puzzle.rings[ring_id].center / _puzzle.board_scale) * _stage_scale
 
 
 func _drag(point: Vector2) -> void:
-	if _busy or _selected_booster != &"" or not _puzzle.can_rotate(_pressed_ring):
+	if _busy or _selected_booster != &"" or _pressed_ring not in _puzzle.remaining:
 		return
 	if not _dragging and point.distance_to(_press_position) < DRAG_SLOP * _stage_scale:
+		return
+	if _puzzle.is_locked(_pressed_ring):
+		if not _dragging:
+			_message = tr("MECHANIC_LOCKED")
+			_refresh_interface()
+		_dragging = true
 		return
 	_dragging = true
 	var offset := point - _ring_center(_pressed_ring)
@@ -996,10 +997,11 @@ func _drag(point: Vector2) -> void:
 	if not is_nan(_previous_angle):
 		_drag_angle += angle_difference(_previous_angle, angle)
 	_previous_angle = angle
-	var steps := roundi(_drag_angle / Puzzle.STEP_ANGLE) - _drag_steps
+	var detents := _drag_angle / Puzzle.STEP_ANGLE - _drag_steps
+	var steps := int(signf(detents)) * floori(absf(detents) + 0.00001)
 	var direction := signi(steps)
 	for step in absi(steps):
-		if not _turn(_pressed_ring, direction, true):
+		if not _turn(_pressed_ring, direction):
 			break
 		_drag_steps += direction
 		if _puzzle.status != Puzzle.Status.PLAYING:
@@ -1007,12 +1009,12 @@ func _drag(point: Vector2) -> void:
 			break
 	if _pointer == NO_POINTER:
 		_clear_live()
-	else:
-		# The ring follows the finger between detents and resists past the move limit.
-		_set_live(_pressed_ring, clampf(_drag_angle / Puzzle.STEP_ANGLE - _drag_steps, -DRAG_RESIST, DRAG_RESIST))
+	elif not _puzzle.rings[_pressed_ring].frozen:
+		# Keep the fractional angle as a preview until the next full detent.
+		_set_live(_pressed_ring, _drag_angle / Puzzle.STEP_ANGLE - _drag_steps)
 
 
-func _turn(ring_id: int, step: int, dragged := false) -> bool:
+func _turn(ring_id: int, step: int) -> bool:
 	if _busy:
 		return false
 	var was_frozen := _puzzle.rings[ring_id].frozen
@@ -1025,7 +1027,7 @@ func _turn(ring_id: int, step: int, dragged := false) -> bool:
 	_king.on_turn(_puzzle.moves_left)
 	if _puzzle.moves_left <= 2 and _puzzle.status == Puzzle.Status.PLAYING:
 		_preview_after(&"panic", 0.30)
-	Audio.play_effect(&"ring_tick" if dragged else &"ring_turn")
+	Audio.play_effect(&"ring_tick")
 	Settings.vibrate_tick()
 	_update_board()
 	return true
@@ -1057,8 +1059,8 @@ func _draw() -> void:
 	draw_set_transform(_layout.position + BOARD.position * _stage_scale, 0.0, _layout.scale)
 	for link in _puzzle.gear_links:
 		if link.x in _puzzle.remaining and link.y in _puzzle.remaining:
-			var first := _puzzle.rings[link.x].center
-			var second := _puzzle.rings[link.y].center
+			var first := _puzzle.rings[link.x].center / _puzzle.board_scale
+			var second := _puzzle.rings[link.y].center / _puzzle.board_scale
 			draw_dashed_line(first, second, Color("#bd8f65"), 3.0, 9.0, true, true)
 
 	_ring_surface.paint(_puzzle, _shown, _ring_color)
@@ -1075,20 +1077,21 @@ func _draw_board_overlay() -> void:
 		if ring_id == _hammered:
 			for fragment in 8:
 				var angle := TAU * fragment / 8.0
-				_overlay_diamond(BOARD.position + ring.center + Vector2.from_angle(angle) * (ring.radius + 25.0 * progress),
+				_overlay_diamond(BOARD.position + ring.center / _puzzle.board_scale + Vector2.from_angle(angle) * (ring.radius / _puzzle.board_scale + 25.0 * progress),
 						6.0 + progress * 9.0, Color(GOLD, clampf(1.0 - progress, 0.0, 1.0)))
 	if _is_result():
 		_draw_result()
 	else:
+		_draw_gap_guides()
 		_draw_mechanic_marks()
 		for effect in _mechanic_effects:
 			var ring := _puzzle.rings[effect.ring]
-			var center := BOARD.position + ring.center
+			var center := BOARD.position + ring.center / _puzzle.board_scale
 			match effect.kind:
 				"ice":
-					Marks.ice_shards(_board_overlay, center, ring.radius, effect.progress)
+					Marks.ice_shards(_board_overlay, center, ring.radius / _puzzle.board_scale, effect.progress)
 				"chain":
-					Marks.line(_board_overlay, center, BOARD.position + _puzzle.rings[effect.other].center, effect.progress)
+					Marks.line(_board_overlay, center, BOARD.position + _puzzle.rings[effect.other].center / _puzzle.board_scale, effect.progress)
 				"lock":
 					Marks.lock_badge(_board_overlay, "lock", center, effect.progress)
 
@@ -1119,6 +1122,34 @@ func _tick_mechanic_effects(delta: float) -> void:
 	_board_overlay.queue_redraw()
 
 
+func _draw_gap_guides() -> void:
+	# Two small dashes trace the missing tube through a crossing, even when
+	# its neighbor fills the space where the gap opens.
+	for guide in _ring_surface.gap_guides:
+		var ring := _puzzle.rings[guide.ring]
+		var radial := (guide.point - ring.center).normalized()
+		var tangent := radial.orthogonal()
+		var color: Color = RING_COLORS[guide.ring].lightened(0.24)
+		var point := BOARD.position + guide.point / _puzzle.board_scale
+		for side in [-1.0, 1.0]:
+			var from: Vector2 = point + tangent * (side * 5.0)
+			var to: Vector2 = point + tangent * (side * 11.0)
+			_board_overlay.draw_line(from, to, INK, 4.0, true)
+			_board_overlay.draw_line(from, to, color, 2.0, true)
+
+
+func _blocking_mark(id: int) -> String:
+	if _puzzle.is_locked(id):
+		return "lock"
+	var ring := _puzzle.rings[id]
+	if ring.frozen:
+		return "ice"
+	for required in ring.chain:
+		if required in _puzzle.remaining:
+			return "chain"
+	return ""
+
+
 func _draw_mechanic_marks() -> void:
 	var keys := {}
 	var badges := {}
@@ -1127,22 +1158,13 @@ func _draw_mechanic_marks() -> void:
 		var ring := _puzzle.rings[id]
 		for required in ring.chain:
 			if required in _puzzle.remaining:
-				Marks.line(_board_overlay, BOARD.position + ring.center, BOARD.position + _puzzle.rings[required].center)
+				Marks.line(_board_overlay, BOARD.position + ring.center / _puzzle.board_scale, BOARD.position + _puzzle.rings[required].center / _puzzle.board_scale)
 		if _puzzle.is_locked(id):
 			keys[ring.lock] = true
 	for id in _puzzle.remaining:
 		var ring := _puzzle.rings[id]
-		var center := BOARD.position + ring.center
-		var kind := ""
-		if _puzzle.is_locked(id):
-			kind = "lock"
-		elif ring.frozen:
-			kind = "ice"
-		else:
-			for required in ring.chain:
-				if required in _puzzle.remaining:
-					kind = "chain"
-					break
+		var center := BOARD.position + ring.center / _puzzle.board_scale
+		var kind := _blocking_mark(id)
 		if not kind.is_empty():
 			badges[id] = true
 			Marks.mark(_board_overlay, kind, center, 19.0)
@@ -1155,7 +1177,7 @@ func _draw_mechanic_marks() -> void:
 			geared[link.x] = true
 			geared[link.y] = true
 	for id: int in geared:
-		var center := BOARD.position + _puzzle.rings[id].center
+		var center := BOARD.position + _puzzle.rings[id].center / _puzzle.board_scale
 		var offset := Vector2(0, 48) if badges.has(id) else Vector2.ZERO
 		Marks.mark(_board_overlay, "gear", center + offset, 17.0)
 
@@ -1175,8 +1197,8 @@ func _ring_color(ring_id: int) -> Color:
 func _draw_sparkle(ring: Puzzle.Ring, progress: float) -> void:
 	var glow := Color(GOLD, 0.18 + progress * 0.30)
 	for angle in [-1.9, 0.2, 2.25]:
-		var distance := ring.radius + 18.0 + progress * 12.0
-		_overlay_diamond(BOARD.position + ring.center + Vector2.from_angle(angle) * distance, 6.0 + progress * 9.0, glow)
+		var distance := ring.radius / _puzzle.board_scale + 18.0 + progress * 12.0
+		_overlay_diamond(BOARD.position + ring.center / _puzzle.board_scale + Vector2.from_angle(angle) * distance, 6.0 + progress * 9.0, glow)
 
 
 func _overlay_diamond(center: Vector2, radius: float, color: Color) -> void:

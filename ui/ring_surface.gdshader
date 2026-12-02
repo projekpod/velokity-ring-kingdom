@@ -85,8 +85,8 @@ void fragment() {
 		}
 	}
 
-	// Each plane only separates disjoint lenses. CPU setup resolves any
-	// cyclic triple for the complete tubes before gap rotation is considered.
+	// Each plane only separates disjoint lenses. Catalog geometry keeps overlap depths
+	// acyclic for the complete tubes as the gaps rotate.
 	if (hits > 0) {
 		for (int first = 0; first < MAX_RINGS - 1; first++) {
 			if (contact[first] <= 0.0) { continue; }
