@@ -15,9 +15,9 @@ The [1.0.2 baseline](docs/qa/t10d/before/) and [1.0.3 captures](docs/qa/t10d/aft
 - `godot --headless --import` and both `godot --headless --export-release` commands passed without Godot errors or warnings. `tools/report_web_size.py` measured 45,717,494 bytes for Web and 45,717,526 bytes for Web QA.
 - `godot --headless -s res://tests/run_tests.gd` passed 25,387 checks, including 5,341 solution states and 1,950 pops.
 - `python3 -m unittest discover -s tools` passed 19 tests. `python3 tools/check_levels.py` verified all 300 A* proofs. A separate generator run also produced 300 levels that passed the checker.
-- `node --test .github/autopilot/*.test.mjs` passed 13 tests. The dedicated Chromium weave check captured seven rest boards and both motion phases. The complete browser QA suite passed with 54 captures on renderer checkpoint `d2b0016` and is running on 1.0.3.
+- `node --test .github/autopilot/*.test.mjs` passed 13 tests. The dedicated Chromium weave check captured seven rest boards and both motion phases. The complete Chromium QA suite passed with 54 captures on the 1.0.3 build.
 
-Next steps are to finish Chromium QA, push the 1.0.3 milestone and verify Quality gates, then tick the roadmap and verify the closing commit.
+The 1.0.3 implementation at `bc6d8b3` passed [Quality gates #46](https://github.com/projekpod/velokity-ring-kingdom/actions/runs/47113659261). The roadmap-closing commit has Quality gates run #47.
 
 ### Blockers
 
