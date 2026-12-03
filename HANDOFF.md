@@ -1,5 +1,17 @@
 # Handoff
 
+## T10d lock-aware weave
+
+Branch `codex/t10d-lock-weave` is based on main at `f60955b`. The renderer now uses each visible pair's logical detents to assign depth and drops the gap guide overlay. The six 1.0.2 baseline captures are in [before](docs/qa/t10d/before/).
+
+The headless Godot replay passed 20,046 checks across 5,341 solution states and 1,950 pops. Python passed 17 tests, `tools/check_levels.py` verified all 300 A* proofs, and Autopilot passed 13 tests. Both Web exports and the import passed without errors or warnings. Web and Web QA were 45,716,246 and 45,716,278 bytes. The dedicated weave browser check captured seven resting boards and both motion phases. The complete browser QA suite is running.
+
+Next steps are to enforce both geometry rules and repair the violating levels, capture the 1.0.3 boards and rerun the gates, then close the roadmap item after Quality gates passes.
+
+### Blockers
+
+At the start of level 111, ring 4's gap covers the entire overlap with ring 5 at both crossings. Ring 5 is logically blocked by ring 4. Level 111 passes both new geometry rules. The replay checks underpasses where the tubes meet at a crossing and checks the constant pair plane even when both crossing centers are open.
+
 ## T10c honest weave
 
 Version 1.0.2 is on `codex/t10c-honest-weave`, branched from main at `348f929`. The catalog has 296 adjusted layouts. All 300 boards preserve their move budgets and minimum solution lengths. The renderer uses alternating depth at separated crossings and draws each gap guide in the owning ring’s color. Ring turns require a full drag detent in either direction. The booster selection, gear, ice, chain and key-lock controls are covered by the existing game flow tests and browser fixtures.

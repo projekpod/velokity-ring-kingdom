@@ -48,6 +48,15 @@ static func pair_index(first: int, second: int) -> int:
 	return first * (2 * MAX_RINGS - first - 1) / 2 + second - first - 1
 
 
+func pair_plane(puzzle: Puzzle, first: int, second: int) -> Vector4:
+	if not uses_fallback:
+		var first_free := puzzle.frees(first, second)
+		var second_free := puzzle.frees(second, first)
+		if first_free != second_free:
+			return Vector4(0.0, 0.0, 1.0 if first_free else -1.0, 0.0)
+	return planes[pair_index(first, second)]
+
+
 func over(first: int, second: int, point: Vector2) -> int:
 	var lower := mini(first, second)
 	var upper := maxi(first, second)

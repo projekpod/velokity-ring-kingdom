@@ -1082,7 +1082,6 @@ func _draw_board_overlay() -> void:
 	if _is_result():
 		_draw_result()
 	else:
-		_draw_gap_guides()
 		_draw_mechanic_marks()
 		for effect in _mechanic_effects:
 			var ring := _puzzle.rings[effect.ring]
@@ -1120,22 +1119,6 @@ func _tick_mechanic_effects(delta: float) -> void:
 		if effect.progress >= 1.0:
 			_mechanic_effects.remove_at(index)
 	_board_overlay.queue_redraw()
-
-
-func _draw_gap_guides() -> void:
-	# Two small dashes trace the missing tube through a crossing, even when
-	# its neighbor fills the space where the gap opens.
-	for guide in _ring_surface.gap_guides:
-		var ring := _puzzle.rings[guide.ring]
-		var radial := (guide.point - ring.center).normalized()
-		var tangent := radial.orthogonal()
-		var color: Color = RING_COLORS[guide.ring].lightened(0.24)
-		var point := BOARD.position + guide.point / _puzzle.board_scale
-		for side in [-1.0, 1.0]:
-			var from: Vector2 = point + tangent * (side * 5.0)
-			var to: Vector2 = point + tangent * (side * 11.0)
-			_board_overlay.draw_line(from, to, INK, 4.0, true)
-			_board_overlay.draw_line(from, to, color, 2.0, true)
 
 
 func _blocking_mark(id: int) -> String:

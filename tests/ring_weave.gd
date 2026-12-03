@@ -11,6 +11,8 @@ static func run(check: Callable, tree: SceneTree) -> void:
 	var game: Control = load("res://scenes/ring_game.tscn").instantiate()
 	tree.root.add_child(game)
 	game.set_process(false)
+	check.call("gap_guides" not in game._ring_surface and not game.has_method("_draw_gap_guides"),
+		"The board neither produces nor draws gap guides")
 	var samples := 0
 	var states := 0
 	var popped := 0
@@ -82,39 +84,43 @@ static func _settled(game: Control) -> bool:
 static func _check_appearance(game: Control) -> String:
 	var puzzle: Puzzle = game._puzzle
 	var surface: Control = game._ring_surface
-	var open_pairs := {}
-	for guide in surface.gap_guides:
-		open_pairs[Vector2i(guide.ring, guide.neighbor)] = true
-	var blocked := {}
+	var gaps: PackedVector4Array = surface._surface.get_shader_parameter("gaps")
+	var order: PackedVector4Array = surface._surface.get_shader_parameter("overlap_order")
 	for first in surface._visible.size():
 		var a: int = surface._visible[first]
+		var ring_a := puzzle.rings[a]
+		var caps_a := gaps.slice(first * 2, first * 2 + mini(2, ring_a.gaps.size()))
 		for second in range(first + 1, surface._visible.size()):
 			var b: int = surface._visible[second]
-			var points := Puzzle.crossing_points(puzzle.rings[a], puzzle.rings[b])
+			var ring_b := puzzle.rings[b]
+			var points := Puzzle.crossing_points(ring_a, ring_b)
 			if points.is_empty():
 				continue
-			var open_a := open_pairs.has(Vector2i(a, b))
-			var open_b := open_pairs.has(Vector2i(b, a))
-			var ring_a := puzzle.rings[a]
-			var ring_b := puzzle.rings[b]
-			var gap_a := ring_a.covers((points[0] - ring_a.center).angle()) or ring_a.covers((points[1] - ring_a.center).angle())
-			var gap_b := ring_b.covers((points[0] - ring_b.center).angle()) or ring_b.covers((points[1] - ring_b.center).angle())
-			if open_a != gap_a or open_b != gap_b:
-				return "gap guide contradicts own-gap coverage on pair %d/%d" % [a + 1, b + 1]
-			var plane: Vector4 = surface._order[Weave.pair_index(first, second)]
+			var free_a := puzzle.frees(a, b)
+			var free_b := puzzle.frees(b, a)
+			var caps_b := gaps.slice(second * 2, second * 2 + mini(2, ring_b.gaps.size()))
+			var plane := order[Weave.pair_index(first, second)]
 			var normal := Vector2(plane.x, plane.y)
-			var a_over_first := normal.dot(points[0]) + plane.z >= 0.0
-			var a_over_second := normal.dot(points[1]) + plane.z >= 0.0
-			if (not open_a or not open_b) and (not a_over_first or a_over_second):
-				return "locked pair %d/%d has the wrong crossing order" % [a + 1, b + 1]
-			if not open_a:
-				blocked[a] = true
-			if not open_b:
-				blocked[b] = true
-	for id in puzzle.remaining:
-		var looks_free: bool = not blocked.has(id) and game._blocking_mark(id).is_empty()
-		if looks_free != puzzle.is_free(id):
-			return "ring %d visual freedom differs from is_free()" % (id + 1)
+			var a_over := 0
+			var b_over := 0
+			for point in points:
+				if Weave.tube_edge(point, ring_a, caps_a) >= Weave.EDGE or Weave.tube_edge(point, ring_b, caps_b) >= Weave.EDGE:
+					continue
+				if normal.dot(point) + plane.z >= 0.0:
+					a_over += 1
+				else:
+					b_over += 1
+			if not free_a and not free_b and (a_over != 1 or b_over != 1):
+				return "pair %d/%d does not weave while both rings are blocked" % [a + 1, b + 1]
+			# When both crossing centers are open, the constant plane checked
+			# below still orders any part of the lenses that remains visible.
+			if a_over + b_over > 0:
+				if not free_a and b_over == 0:
+					return "ring %d is blocked by %d but never passes under it" % [a + 1, b + 1]
+				if not free_b and a_over == 0:
+					return "ring %d is blocked by %d but never passes under it" % [b + 1, a + 1]
+			if free_a != free_b and plane != Vector4(0.0, 0.0, 1.0 if free_a else -1.0, 0.0):
+				return "pair %d/%d does not consistently put the released ring above" % [a + 1, b + 1]
 	return ""
 
 
