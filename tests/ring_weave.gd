@@ -21,6 +21,7 @@ static func run(check: Callable, tree: SceneTree) -> void:
 		game._start_level()
 		var puzzle: Puzzle = game._puzzle
 		var level: Dictionary = game._levels[index]
+		var surface: Control = game._ring_surface
 		var weave := Weave.new(puzzle.rings)
 		var failure := _check_crossings(puzzle.rings, weave, puzzle.board_scale)
 		if failure.is_empty():
@@ -38,6 +39,8 @@ static func run(check: Callable, tree: SceneTree) -> void:
 				var label := "Level %d, move %d, %d rings" % [index + 1, turn, puzzle.remaining.size()]
 				var pending := puzzle.pending.duplicate()
 				check.call(pending == puzzle.remaining.filter(puzzle.is_free), label + " queues exactly the free rings")
+				surface.paint(puzzle, game._shown, game._ring_color)
+				var moving_order: PackedVector4Array = surface._surface.get_shader_parameter("overlap_order")
 				var countdown: float = game._pop_left
 				for frame in 60:
 					if _settled(game):
@@ -45,7 +48,9 @@ static func run(check: Callable, tree: SceneTree) -> void:
 					game._process(DELTA)
 				check.call(_settled(game) and puzzle.pending == pending and pending.all(func(id: int) -> bool: return id in puzzle.remaining)
 					and countdown - game._pop_left <= DELTA + Weave.EPSILON, label + " waits for the springs")
-				game._ring_surface.paint(puzzle, game._shown, game._ring_color)
+				surface.paint(puzzle, game._shown, game._ring_color)
+				check.call(moving_order == surface._surface.get_shader_parameter("overlap_order"),
+					label + " keeps logical depth while the springs settle")
 				var truth := _check_appearance(game)
 				check.call(truth.is_empty(), label + " " + truth)
 				states += 1
@@ -86,27 +91,30 @@ static func _check_appearance(game: Control) -> String:
 	var surface: Control = game._ring_surface
 	var gaps: PackedVector4Array = surface._surface.get_shader_parameter("gaps")
 	var order: PackedVector4Array = surface._surface.get_shader_parameter("overlap_order")
+	var rings: Array[Puzzle.Ring] = []
+	var caps: Array[PackedVector4Array] = []
+	for id in surface._visible:
+		var ring := puzzle.rings[id]
+		var start := 2 * rings.size()
+		rings.append(ring)
+		caps.append(gaps.slice(start, start + mini(2, ring.gaps.size())))
 	for first in surface._visible.size():
 		var a: int = surface._visible[first]
-		var ring_a := puzzle.rings[a]
-		var caps_a := gaps.slice(first * 2, first * 2 + mini(2, ring_a.gaps.size()))
 		for second in range(first + 1, surface._visible.size()):
 			var b: int = surface._visible[second]
-			var ring_b := puzzle.rings[b]
-			var points := Puzzle.crossing_points(ring_a, ring_b)
+			var points := Puzzle.crossing_points(rings[first], rings[second])
 			if points.is_empty():
 				continue
 			var free_a := puzzle.frees(a, b)
 			var free_b := puzzle.frees(b, a)
-			var caps_b := gaps.slice(second * 2, second * 2 + mini(2, ring_b.gaps.size()))
 			var plane := order[Weave.pair_index(first, second)]
-			var normal := Vector2(plane.x, plane.y)
 			var a_over := 0
 			var b_over := 0
 			for point in points:
-				if Weave.tube_edge(point, ring_a, caps_a) >= Weave.EDGE or Weave.tube_edge(point, ring_b, caps_b) >= Weave.EDGE:
+				var ranks := _compositing_ranks(point, rings, caps, order)
+				if ranks[first] < 0 or ranks[second] < 0:
 					continue
-				if normal.dot(point) + plane.z >= 0.0:
+				if ranks[first] > ranks[second]:
 					a_over += 1
 				else:
 					b_over += 1
@@ -122,6 +130,44 @@ static func _check_appearance(game: Control) -> String:
 			if free_a != free_b and plane != Vector4(0.0, 0.0, 1.0 if free_a else -1.0, 0.0):
 				return "pair %d/%d does not consistently put the released ring above" % [a + 1, b + 1]
 	return ""
+
+
+static func _compositing_ranks(point: Vector2, rings: Array[Puzzle.Ring], gaps: Array[PackedVector4Array],
+		order: PackedVector4Array) -> PackedInt32Array:
+	var ranks := PackedInt32Array()
+	ranks.resize(rings.size())
+	ranks.fill(-1)
+	var hits: Array[int] = []
+	var distances := PackedFloat32Array()
+	distances.resize(rings.size())
+	for slot in rings.size():
+		var ring := rings[slot]
+		if Weave.tube_edge(point, ring, gaps[slot]) < Weave.EDGE:
+			hits.append(slot)
+			ranks[slot] = slot
+			distances[slot] = absf(point.distance_to(ring.center) - ring.radius)
+	for first in hits.size():
+		for second in range(first + 1, hits.size()):
+			var over := _over(hits[first], hits[second], point, order)
+			# Match the shader's depth count followed by its slot tie-break.
+			ranks[over] += Weave.MAX_RINGS
+	if hits.size() > 2:
+		hits.sort_custom(func(a: int, b: int) -> bool:
+			return distances[a] < distances[b] or (distances[a] == distances[b] and a < b))
+		var first := mini(hits[0], hits[1])
+		var second := maxi(hits[0], hits[1])
+		var over := _over(first, second, point, order)
+		var under := second if over == first else first
+		if ranks[over] < ranks[under]:
+			var rank := ranks[over]
+			ranks[over] = ranks[under]
+			ranks[under] = rank
+	return ranks
+
+
+static func _over(first: int, second: int, point: Vector2, order: PackedVector4Array) -> int:
+	var plane := order[Weave.pair_index(first, second)]
+	return first if Vector2(plane.x, plane.y).dot(point) + plane.z >= 0.0 else second
 
 
 static func _check_crossings(rings: Array[Puzzle.Ring], weave: Weave, board_scale: float) -> String:

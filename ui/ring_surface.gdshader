@@ -40,6 +40,11 @@ vec3 paint(vec3 color, vec2 offset) {
 	return mix(metal, color * 0.19 + vec3(0.025, 0.016, 0.023), rim * 0.86);
 }
 
+vec4 pair_plane(int first, int second) {
+	int pair = first * (2 * MAX_RINGS - first - 1) / 2 + second - first - 1;
+	return overlap_order[pair];
+}
+
 void fragment() {
 	vec2 point = UV * board_size;
 	vec4 layers[MAX_RINGS];
@@ -49,6 +54,10 @@ void fragment() {
 	float shadow = 0.0;
 	int hits = 0;
 	int single = 0;
+	int nearest = -1;
+	int next_nearest = -1;
+	float nearest_distance = TUBE + 7.0;
+	float next_distance = TUBE + 7.0;
 	for (int index = 0; index < MAX_RINGS; index++) {
 		layers[index] = vec4(0.0);
 		depths[index] = 0;
@@ -57,7 +66,8 @@ void fragment() {
 		if (index >= ring_count) { continue; }
 		vec2 local = point - rings[index].xy;
 		float distance_to_center = length(local);
-		if (abs(distance_to_center - rings[index].z) < TUBE + 7.0) {
+		float axis_distance = abs(distance_to_center - rings[index].z);
+		if (axis_distance < TUBE + 7.0) {
 			vec2 offset = from_centerline(index, local, distance_to_center);
 			float edge = length(offset) - TUBE;
 			contact[index] = (1.0 - smoothstep(0.0, 7.0, edge)) * 0.27 * enamel[index].a;
@@ -75,6 +85,15 @@ void fragment() {
 				layers[index] = vec4(metal, alpha);
 				hits++;
 				single = index;
+				if (axis_distance < nearest_distance) {
+					next_distance = nearest_distance;
+					next_nearest = nearest;
+					nearest_distance = axis_distance;
+					nearest = index;
+				} else if (axis_distance < next_distance) {
+					next_distance = axis_distance;
+					next_nearest = index;
+				}
 			}
 		}
 		vec2 shadow_point = local - vec2(3.0, 8.0);
@@ -85,8 +104,8 @@ void fragment() {
 		}
 	}
 
-	// Each plane only separates disjoint lenses. Catalog geometry keeps overlap depths
-	// acyclic for the complete tubes as the gaps rotate.
+	// Woven planes split disjoint lenses. A one-way release assigns the
+	// same pair order everywhere that the two tubes meet.
 	if (hits > 0) {
 		for (int first = 0; first < MAX_RINGS - 1; first++) {
 			if (contact[first] <= 0.0) { continue; }
@@ -95,8 +114,7 @@ void fragment() {
 				bool a = layers[first].a > 0.0;
 				bool b = layers[second].a > 0.0;
 				if (!a && !b) { continue; }
-				int pair = first * (2 * MAX_RINGS - first - 1) / 2 + second - first - 1;
-				vec4 order = overlap_order[pair];
+				vec4 order = pair_plane(first, second);
 				float side = dot(order.xy, point) + order.z;
 				bool first_over = side >= 0.0;
 				if (a && b) {
@@ -117,13 +135,31 @@ void fragment() {
 		vec4 layer = layers[single];
 		composed = vec4(layer.rgb * shade[single] * layer.a, layer.a) + composed * (1.0 - layer.a);
 	} else if (hits > 1) {
+		int under = -1;
+		int over = -1;
+		if (hits > 2) {
+			// Lock overrides can form a cycle where three tubes meet. If the
+			// depth counts disagree at that junction, preserve the order of
+			// the pair whose centerlines are nearest to this pixel.
+			int first = min(nearest, next_nearest);
+			int second = max(nearest, next_nearest);
+			vec4 order = pair_plane(first, second);
+			bool first_over = dot(order.xy, point) + order.z >= 0.0;
+			int above = first_over ? first : second;
+			int below = first_over ? second : first;
+			if (depths[above] < depths[below] || (depths[above] == depths[below] && above < below)) {
+				under = below;
+				over = above;
+			}
+		}
 		for (int depth = 0; depth < MAX_RINGS; depth++) {
 			if (depth >= hits) { break; }
 			for (int index = 0; index < MAX_RINGS; index++) {
 				if (index >= ring_count) { break; }
 				if (layers[index].a > 0.0 && depths[index] == depth) {
-					vec4 layer = layers[index];
-					composed = vec4(layer.rgb * shade[index] * layer.a, layer.a) + composed * (1.0 - layer.a);
+					int slot = index == under ? over : (index == over ? under : index);
+					vec4 layer = layers[slot];
+					composed = vec4(layer.rgb * shade[slot] * layer.a, layer.a) + composed * (1.0 - layer.a);
 				}
 			}
 		}

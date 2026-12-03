@@ -6,8 +6,9 @@ from itertools import combinations
 from math import cos, degrees, dist, radians, sin, tau
 from random import Random
 
-from check_levels import (CATALOG, CHAPTER_RANGES, GAP_CLEARANCE, INTRO, inside_board,
-                          is_hard, layout_signature, move_slack, validate_catalog)
+from check_levels import (CATALOG, CHAPTER_RANGES, GAP_CLEARANCE, INTRO, MIN_GAP_OPENING,
+                          MIN_SOLID_ARC, gap_opening, gap_probes, inside_board, is_hard,
+                          layout_signature, move_slack, solid_arc, validate_catalog)
 from level_patterns import COUNTS, PATTERNS, centers
 from ring_solver import Puzzle, Ring, SearchBudgetExceeded, crossing_angles, rings_from_level
 
@@ -45,7 +46,7 @@ def connected(crossings):
     return len(visited) == len(crossings)
 
 
-def pick_gaps(rng, neighbors, double):
+def pick_gaps(rng, radius, neighbors, probes, double):
     # The edges repeat every 30 degrees. Test their phases once per ring.
     angles = [angle % (tau / 12) for pair in neighbors.values() for angle in pair]
     period = tau / 12
@@ -53,17 +54,23 @@ def pick_gaps(rng, neighbors, double):
             if all(abs((angle - radians(phase) + period / 2) % period - period / 2)
                    >= GAP_CLEARANCE + radians(0.015) for angle in angles)]
     widths = (40, 44, 48, 52, 56, 60, 64, 70, 76, 82, 88, 90, 97, 104, 110)
-    options = [(phase, width) for phase in safe for width in widths if (phase + width) % 30 in safe]
+    options = [(phase, width) for phase in safe for width in widths
+               if (phase + width) % 30 in safe
+               and gap_opening(radius, (radians(phase), radians(width)), probes) >= MIN_GAP_OPENING]
     if not options:
         return ()
     phase, width = rng.choice(options)
     start = phase + rng.randrange(12) * 30
-    arcs = [(start, width)]
-    if double:
-        other, sweep = rng.choice(options)
-        opposite = (other + ((start + 150 - other) // 30) * 30) % 360
-        arcs.append((opposite, sweep))
-    return tuple(tuple(map(radians, gap)) for gap in arcs)
+    primary = radians(start), radians(width)
+    if not double:
+        return (primary,)
+    secondary = [(radians(other + ((start + 180 - other) // 30) * 30), radians(sweep))
+                 for other, sweep in options]
+    secondary = [(angle % tau, sweep) for angle, sweep in secondary
+                 if solid_arc(radius, (primary, (angle, sweep))) >= MIN_SOLID_ARC]
+    if not secondary:
+        return ()
+    return primary, rng.choice(secondary)
 
 
 def selected_mechanics(level):
@@ -96,10 +103,12 @@ def make_level(index, pattern, rings, gears, path):
 def first_level(rng):
     circles = [Ring((226, 265), 116, ()), Ring((375, 265), 112, ())]
     crossing = crossing_angles(circles)
+    probes = [tuple(gap_probes(i, crossing)) for i in range(len(circles))]
     # Retain a simple one-move tutorial, with new circles and new gap widths.
     for _ in range(3000):
-        rings = [replace(ring, gaps=pick_gaps(rng, neighbors, False), step=rng.randrange(12))
-                 for ring, neighbors in zip(circles, crossing)]
+        rings = [replace(ring, gaps=pick_gaps(rng, ring.radius, neighbors, probes[i], False),
+                         step=rng.randrange(12))
+                 for i, (ring, neighbors) in enumerate(zip(circles, crossing))]
         if not all(ring.gaps for ring in rings):
             continue
         puzzle = Puzzle(rings, [], crossing)
@@ -150,7 +159,8 @@ def generate_level(rng, index, target, layouts, pattern=None, mechanics=None, pr
         order = rng.sample(range(count), count)
         later = order[-1]
         double = order[count // 2] if "double_gap" in mechanics else -1
-        rings = [replace(ring, gaps=pick_gaps(rng, row, slot == double))
+        rings = [replace(ring, gaps=pick_gaps(rng, ring.radius, row, tuple(gap_probes(slot, crossing)),
+                                             slot == double))
                  for slot, (ring, row) in enumerate(zip(circles, crossing))]
         if not all(ring.gaps for ring in rings):
             continue

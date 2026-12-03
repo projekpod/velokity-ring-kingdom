@@ -2,15 +2,28 @@
 
 ## T10d lock-aware weave
 
-Branch `codex/t10d-lock-weave` is based on main at `f60955b`. The renderer now uses each visible pair's logical detents to assign depth and drops the gap guide overlay. The six 1.0.2 baseline captures are in [before](docs/qa/t10d/before/).
+Version 1.0.3 is on `codex/t10d-lock-weave`, based on main at `f60955b`. Pair depth follows the logical detents, and the renderer gives the nearest crossing priority when three overlapping tubes create conflicting depth orders. The board draws the openings directly with its rounded caps.
 
-The headless Godot replay passed 20,046 checks across 5,341 solution states and 1,950 pops. Python passed 17 tests, `tools/check_levels.py` verified all 300 A* proofs, and Autopilot passed 13 tests. Both Web exports and the import passed without errors or warnings. Web and Web QA were 45,716,246 and 45,716,278 bytes. The dedicated weave browser check captured seven resting boards and both motion phases. The complete browser QA suite is running.
+The catalog has 63 changed levels. Gap edits retain the stored solution on 61. Levels 49 and 261 were regenerated on their original circle layouts. All 300 levels retain their pattern, ring count, mechanics, exact optimum and move limit. The other 237 catalog records are byte-identical to `f60955b`.
 
-Next steps are to enforce both geometry rules and repair the violating levels, capture the 1.0.3 boards and rerun the gates, then close the roadmap item after Quality gates passes.
+Changed levels are 19, 22, 34, 44, 46, 49, 52, 58, 60, 61, 64, 72, 73, 80, 82, 88, 96, 104, 108, 109, 110, 122, 123, 127, 132, 136, 137, 139, 143, 147, 148, 156, 161, 167, 168, 169, 176, 177, 178, 193, 196, 201, 204, 208, 209, 217, 218, 228, 230, 236, 244, 257, 261, 272, 288, 291, 292, 294, 295, 296, 297, 298 and 300. The smallest opening beyond a neighbor's tube footprint is 6.036 px in the 720×1280 portrait layout. The shortest solid arc after both cap trims is 40.005°.
+
+The [1.0.2 baseline](docs/qa/t10d/before/) and [1.0.3 captures](docs/qa/t10d/after/) show the same eight levels at 720×1280. These cover levels 3, 12, 17, 19, 21 and 22 plus both regenerated boards, 49 and 261.
+
+### Verification
+
+- `godot --headless --import` and both `godot --headless --export-release` commands passed without Godot errors or warnings. `tools/report_web_size.py` measured 45,717,494 bytes for Web and 45,717,526 bytes for Web QA.
+- `godot --headless -s res://tests/run_tests.gd` passed 25,387 checks, including 5,341 solution states and 1,950 pops.
+- `python3 -m unittest discover -s tools` passed 19 tests. `python3 tools/check_levels.py` verified all 300 A* proofs. A separate generator run also produced 300 levels that passed the checker.
+- `node --test .github/autopilot/*.test.mjs` passed 13 tests. The dedicated Chromium weave check captured seven rest boards and both motion phases. The complete browser QA suite passed with 54 captures on renderer checkpoint `d2b0016` and is running on 1.0.3.
+
+Next steps are to finish Chromium QA, push the 1.0.3 milestone and verify Quality gates, then tick the roadmap and verify the closing commit.
 
 ### Blockers
 
-At the start of level 111, ring 4's gap covers the entire overlap with ring 5 at both crossings. Ring 5 is logically blocked by ring 4. Level 111 passes both new geometry rules. The replay checks underpasses where the tubes meet at a crossing and checks the constant pair plane even when both crossing centers are open.
+Gap-only edits and a detent search could not recover the original optimum on levels 49 and 261. Regenerating their gaps and initial detents restored the original optima of 8 and 13 moves.
+
+At the start of level 111, ring 4's gap covers the entire overlap with ring 5 at both crossings. Ring 5 is logically blocked by ring 4. Level 111 passes both new geometry rules. The replay checks the composited underpass where the tubes meet at a crossing and checks the constant pair plane when both crossing centers are open.
 
 ## T10c honest weave
 
@@ -76,6 +89,6 @@ T10 passed [Quality gates #34](https://github.com/projekpod/velokity-ring-kingdo
 
 ## Next steps
 
-1. Oz opens the T10c PR for Claude’s review.
-2. Playtest both drag directions and gap guides on the portal preview.
-3. After approval, merge, upload 1.0.2 and publish the privacy notice. Disclose the AI artwork on itch.io, Playgama and CrazyGames.
+1. Oz reviews the T10d branch and opens the PR when ready.
+2. Playtest the revised crossings and both drag directions on the portal preview.
+3. After approval, upload 1.0.3 and publish the privacy notice. Disclose the AI artwork on itch.io, Playgama and CrazyGames.

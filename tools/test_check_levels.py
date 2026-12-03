@@ -46,6 +46,18 @@ class LevelValidationTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, error):
                     validate_level(level, 1, {})
 
+    def test_neighbor_footprint_can_hide_a_gap_at_another_detent(self):
+        self.level["rings"][0].update(center=[186, 265], gaps=[[1, 40]], step=4)
+        self.level["rings"][1].update(center=[412, 265], gaps=[[0, 60]])
+        with self.assertRaisesRegex(ValueError, r"ring 1 gap opening.*needs ≥6 px"):
+            validate_level(self.level, 1, {})
+
+    def test_rounded_caps_trim_the_solid_arc_between_two_gaps(self):
+        # The shorter arc is 40° before the two cap trims.
+        self.level["rings"][0]["gaps"] = [[85, 97], [5, 40]]
+        with self.assertRaisesRegex(ValueError, r"ring 1 solid arc.*needs ≥40°"):
+            validate_level(self.level, 1, {})
+
     def test_published_optimum_is_independently_verified(self):
         self.level["optimum"] += 1
         self.level["move_limit"] += 1

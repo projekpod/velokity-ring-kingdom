@@ -3,18 +3,22 @@
 import json
 from dataclasses import replace
 from itertools import combinations
-from math import degrees, dist, hypot, isfinite, radians
+from math import asin, degrees, dist, hypot, inf, isfinite, radians, sin, tau
 from pathlib import Path
 from time import perf_counter
 
 from level_patterns import PATTERNS, matches
-from ring_solver import Puzzle, SearchBudgetExceeded, crossing_angles, minimum_clearance, rings_from_level
+from ring_solver import (STEP_ANGLE, STEP_COUNT, Puzzle, SearchBudgetExceeded, crossing_angles,
+                         minimum_clearance, rings_from_level)
 
 CATALOG = Path(__file__).resolve().parents[1] / "data" / "levels" / "catalog.json"
 BOARD_WIDTH = 600
 BOARD_HEIGHT = 530
 EDGE_MARGIN = 24
 RING_STROKE_RADIUS = 17
+RING_EXTENT = RING_STROKE_RADIUS + 0.86  # Includes the renderer's antialias fringe.
+MIN_GAP_OPENING = 6
+MIN_SOLID_ARC = radians(40)
 GAP_CLEARANCE = radians(3)
 LEVEL_COUNT = 300
 INTRO = {"gear": 8, "double_gap": 16, "chain": 31, "ice": 46, "key_lock": 61}
@@ -57,6 +61,36 @@ def inside_board(ring):
     x, y = ring.center
     reach = ring.radius + RING_STROKE_RADIUS + EDGE_MARGIN
     return reach <= x <= BOARD_WIDTH - reach and reach <= y <= BOARD_HEIGHT - reach
+
+
+def gap_probes(index, crossings):
+    """Unrotate all crossing angles and account for the neighbor's tube."""
+    for neighbor, angles in crossings[index].items():
+        for angle, other in zip(angles, crossings[neighbor][index]):
+            footprint = RING_EXTENT / max(0.2, abs(sin(angle - other)))
+            for step in range(STEP_COUNT):
+                yield (angle - step * STEP_ANGLE) % tau, footprint
+
+
+def gap_opening(radius, gap, probes):
+    """Minimum clear distance on the more open side of each covered crossing."""
+    start, sweep = gap
+    opening = inf
+    for angle, footprint in probes:
+        offset = (angle - start) % tau
+        if offset <= sweep:
+            opening = min(opening, max(offset, sweep - offset) * radius - footprint)
+    return opening
+
+
+def solid_arc(radius, gaps):
+    """Shortest uninterrupted centerline between rounded caps, in radians."""
+    if len(gaps) < 2:
+        return inf
+    (start, sweep), (other, other_sweep) = gaps
+    separation = (other - start) % tau
+    cap_trim = asin(RING_STROKE_RADIUS / radius)
+    return min(separation - sweep, tau - separation - other_sweep) - 2 * cap_trim
 
 
 def mechanics(level):
@@ -110,6 +144,14 @@ def validate_level(level, number_in_catalog, layouts):
     require(all(crossings), "every ring must cross another ring")
     clearance = minimum_clearance(rings, crossings)
     require(clearance >= GAP_CLEARANCE, f"gap-edge clearance is {degrees(clearance):.3f}°, needs ≥3°")
+    for index, ring in enumerate(rings):
+        probes = tuple(gap_probes(index, crossings))
+        # The shader measures lengths in board space. Use portrait pixels at the gate.
+        opening = min(gap_opening(ring.radius, gap, probes) for gap in ring.gaps) / scale
+        require(opening >= MIN_GAP_OPENING,
+                f"ring {index + 1} gap opening is {opening:.3f} px, needs ≥{MIN_GAP_OPENING} px")
+        arc = solid_arc(ring.radius, ring.gaps)
+        require(arc >= MIN_SOLID_ARC, f"ring {index + 1} solid arc is {degrees(arc):.3f}°, needs ≥40°")
     signature = layout_signature(stage_rings)
     require(signature not in layouts, f"same layout as level {layouts.get(signature)}")
     require(matches(level["pattern"], stage_rings), "ring arrangement does not match the declared pattern")
