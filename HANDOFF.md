@@ -4,7 +4,15 @@
 
 The work is on `codex/t10e-contact-release`, branched from main at `77bb79f` (1.0.3). The 1.0.3 export and portrait QA baseline are complete. The baseline confirms the seven reported starting boards and 157 double-gap rings, of which 155 have a solid arc below 90° after cap trims.
 
-The next milestone applies contact release to the packed solver and Godot, then repairs and proves the affected catalog records. The final milestone runs the local and CI gates and captures the same boards on 1.0.4.
+The packed solver and Godot apply contact release. The catalog search has solutions at the original optima and move limits for 298 boards. Local Python tests passed, including the two directions of contact release and the A* comparison against plain BFS for all 60 boards with at most five rings.
+
+The recovery checkpoint contains 245 changed levels and 31 matched 720×1280 comparisons. Changed levels are 4, 6, 7, 10, 11, 12, 14, 15, 16, 18, 19, 20, 21, 22, 25, 26, 28, 30, 31, 32, 33, 34, 37, 40, 41, 43, 45, 46, 47, 49, 51, 52, 54, 55, 56, 58, 59, 61, 62, 63, 64, 65, 67, 68, 69, 70, 71, 72, 73, 76, 77, 78, 79, 80, 81, 82, 84, 85, 87, 88, 90, 91, 92, 94, 95, 96, 97, 98, 99, 100, 101, 102, 104, 106, 108, 109, 110, 111, 113, 114, 118, 119, 120, 121, 122, 123, 124, 125, 127, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 142, 143, 144, 145, 146, 147, 148, 150, 151, 152, 153, 154, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 176, 177, 178, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 218, 219, 220, 221, 222, 224, 225, 227, 228, 229, 230, 231, 233, 234, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 253, 254, 255, 256, 257, 258, 259, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 279, 280, 281, 282, 283, 284, 285, 286, 287, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300.
+
+The recovered build passed Godot headless import, 25,727 Godot checks and 85,549 seeded walk states, 22 Python tests, and 13 Autopilot tests. Both exports passed. The Web build is 45,717,974 bytes and Web QA is 45,718,006 bytes. The full catalog gate currently stops at level 217. The Chromium suite is running against the recovered build.
+
+### Blockers in progress
+
+Levels 217 and 288 have especially constrained gap placements. Narrowing gaps, moving the double gap and searching the fixed circle layouts did not produce acceptable solutions at their current stroke widths. The remaining work is to settle the geometry for these two boards, rerun the catalog and game gates, and complete the 1.0.4 gallery and CI proof.
 
 ## T10d lock-aware weave
 

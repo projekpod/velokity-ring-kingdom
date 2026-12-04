@@ -32,12 +32,11 @@ static func _test_migration(check: Callable) -> void:
 
 
 static func _test_attempt(check: Callable) -> void:
-	var gap := Vector2(deg_to_rad(-38.0), deg_to_rad(76.0))
 	var board := Puzzle.new([
-		Puzzle.Ring.new(Vector2(154, 253), 108, [gap], 10),
-		Puzzle.Ring.new(Vector2(300, 143), 103, [gap], 4),
-		Puzzle.Ring.new(Vector2(446, 253), 108, [gap]),
-		Puzzle.Ring.new(Vector2(300, 363), 103, [gap], 7),
+		Puzzle.Ring.new(Vector2(154, 253), 108, [Vector2(deg_to_rad(-28), deg_to_rad(70))], 10),
+		Puzzle.Ring.new(Vector2(300, 143), 103, [Vector2(deg_to_rad(-36), deg_to_rad(66))], 4),
+		Puzzle.Ring.new(Vector2(446, 253), 108, [Vector2(deg_to_rad(-29), deg_to_rad(42))]),
+		Puzzle.Ring.new(Vector2(300, 363), 103, [Vector2(deg_to_rad(-25), deg_to_rad(57))], 7),
 	], [Vector2i(0, 1)], 3)
 	var attempt := Attempt.new(board)
 	check.call(not attempt.rewind(), "Rewind needs a player turn")

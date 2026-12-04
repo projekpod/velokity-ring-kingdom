@@ -50,6 +50,7 @@ static func pair_index(first: int, second: int) -> int:
 
 func pair_plane(puzzle: Puzzle, first: int, second: int) -> Vector4:
 	if not uses_fallback:
+		# If either tube is absent at both crossings, both directions are free.
 		var first_free := puzzle.frees(first, second)
 		var second_free := puzzle.frees(second, first)
 		if first_free != second_free:

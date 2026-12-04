@@ -75,13 +75,17 @@ static func _angles_at(ring: Ring, points: PackedVector2Array) -> Vector2:
 	return Vector2((points[0] - ring.center).angle(), (points[1] - ring.center).angle())
 
 
-# Only this ring's own gap can release it from a crossing neighbor.
+# A crossing cannot hold either ring if one ring has no tube at either point.
 func frees(ring_id: int, neighbor_id: int) -> bool:
 	if not _crossings[ring_id].has(neighbor_id):
 		return false
 	var angles: Vector2 = _crossings[ring_id][neighbor_id]
 	var ring := rings[ring_id]
-	return ring.covers(angles.x) or ring.covers(angles.y)
+	if ring.covers(angles.x) or ring.covers(angles.y):
+		return true
+	var neighbor := rings[neighbor_id]
+	var other: Vector2 = _crossings[neighbor_id][ring_id]
+	return neighbor.covers(other.x) and neighbor.covers(other.y)
 
 
 func is_free(ring_id: int) -> bool:

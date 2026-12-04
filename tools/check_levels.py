@@ -8,7 +8,7 @@ from pathlib import Path
 from time import perf_counter
 
 from level_patterns import PATTERNS, matches
-from ring_solver import (STEP_ANGLE, STEP_COUNT, Puzzle, SearchBudgetExceeded, crossing_angles,
+from ring_solver import (STEP_ANGLE, STEP_COUNT, Puzzle, SearchBudgetExceeded, angle_difference, crossing_angles,
                          minimum_clearance, rings_from_level)
 
 CATALOG = Path(__file__).resolve().parents[1] / "data" / "levels" / "catalog.json"
@@ -18,7 +18,9 @@ EDGE_MARGIN = 24
 RING_STROKE_RADIUS = 17
 RING_EXTENT = RING_STROKE_RADIUS + 0.86  # Includes the renderer's antialias fringe.
 MIN_GAP_OPENING = 6
-MIN_SOLID_ARC = radians(40)
+MIN_SOLID_ARC = radians(90)
+MIN_GAP_SEPARATION = radians(150)
+MIN_DOUBLE_GAP_SWEEP = 30
 GAP_CLEARANCE = radians(3)
 LEVEL_COUNT = 300
 INTRO = {"gear": 8, "double_gap": 16, "chain": 31, "ice": 46, "key_lock": 61}
@@ -63,13 +65,14 @@ def inside_board(ring):
     return reach <= x <= BOARD_WIDTH - reach and reach <= y <= BOARD_HEIGHT - reach
 
 
-def gap_probes(index, crossings):
-    """Unrotate all crossing angles and account for the neighbor's tube."""
-    for neighbor, angles in crossings[index].items():
-        for angle, other in zip(angles, crossings[neighbor][index]):
-            footprint = RING_EXTENT / max(0.2, abs(sin(angle - other)))
-            for step in range(STEP_COUNT):
-                yield (angle - step * STEP_ANGLE) % tau, footprint
+def contact_probes(neighbors, crossings, index):
+    """Crossing angles and neighbor footprints, paired at each detent."""
+    for neighbor, angles in neighbors.items():
+        pair = tuple((angle, RING_EXTENT / max(0.2, abs(sin(angle - other))))
+                     for angle, other in zip(angles, crossings[neighbor][index]))
+        for step in range(STEP_COUNT):
+            yield tuple(((angle - step * STEP_ANGLE) % tau, footprint)
+                        for angle, footprint in pair)
 
 
 def gap_opening(radius, gap, probes):
@@ -81,6 +84,29 @@ def gap_opening(radius, gap, probes):
         if offset <= sweep:
             opening = min(opening, max(offset, sweep - offset) * radius - footprint)
     return opening
+
+
+def contact_opening(radius, gaps, pairs):
+    """Minimum clearance on both sides of each crossing when both are open."""
+    opening = inf
+    for pair in pairs:
+        clearances = []
+        for angle, footprint in pair:
+            for start, sweep in gaps:
+                offset = (angle - start) % tau
+                if offset <= sweep:
+                    clearances.append(min(offset, sweep - offset) * radius - footprint)
+                    break
+        if len(clearances) == 2:
+            opening = min(opening, *clearances)
+    return opening
+
+
+def gap_separation(gaps):
+    if len(gaps) < 2:
+        return inf
+    (start, sweep), (other, other_sweep) = gaps
+    return abs(angle_difference(start + sweep / 2, other + other_sweep / 2))
 
 
 def solid_arc(radius, gaps):
@@ -116,9 +142,11 @@ def validate_level(level, number_in_catalog, layouts):
         require(isinstance(center, list) and len(center) == 2 and all(map(number, center)), "invalid center")
         require(number(radius) and 60 - 1e-8 <= radius / scale <= 120 + 1e-8, "radius must be 60–120 px")
         require(isinstance(gaps, list) and 1 <= len(gaps) <= 2, "expected one or two gaps")
+        min_sweep = MIN_DOUBLE_GAP_SWEEP if len(gaps) == 2 else 40
         for gap in gaps:
             require(isinstance(gap, list) and len(gap) == 2 and all(map(number, gap))
-                    and 0 <= gap[0] < 360 and 40 <= gap[1] <= 110, "invalid 40–110° gap arc")
+                    and 0 <= gap[0] < 360 and min_sweep <= gap[1] <= 110,
+                    f"invalid {min_sweep}–110° gap arc")
         if len(gaps) == 2:
             separation = (gaps[1][0] - gaps[0][0]) % 360
             require(gaps[0][1] < separation < 360 - gaps[1][1], "gaps overlap or touch")
@@ -145,13 +173,19 @@ def validate_level(level, number_in_catalog, layouts):
     clearance = minimum_clearance(rings, crossings)
     require(clearance >= GAP_CLEARANCE, f"gap-edge clearance is {degrees(clearance):.3f}°, needs ≥3°")
     for index, ring in enumerate(rings):
-        probes = tuple(gap_probes(index, crossings))
+        pairs = tuple(contact_probes(crossings[index], crossings, index))
+        probes = tuple(probe for pair in pairs for probe in pair)
         # The shader measures lengths in board space. Use portrait pixels at the gate.
         opening = min(gap_opening(ring.radius, gap, probes) for gap in ring.gaps) / scale
         require(opening >= MIN_GAP_OPENING,
                 f"ring {index + 1} gap opening is {opening:.3f} px, needs ≥{MIN_GAP_OPENING} px")
         arc = solid_arc(ring.radius, ring.gaps)
-        require(arc >= MIN_SOLID_ARC, f"ring {index + 1} solid arc is {degrees(arc):.3f}°, needs ≥40°")
+        require(arc >= MIN_SOLID_ARC, f"ring {index + 1} solid arc is {degrees(arc):.3f}°, needs ≥90°")
+        require(gap_separation(ring.gaps) >= MIN_GAP_SEPARATION,
+                f"ring {index + 1} gap centers need a separation of ≥150°")
+        clear = contact_opening(ring.radius, ring.gaps, pairs) / scale
+        require(clear >= MIN_GAP_OPENING,
+                f"ring {index + 1} both-crossing clearance is {clear:.3f} px, needs ≥{MIN_GAP_OPENING} px")
     signature = layout_signature(stage_rings)
     require(signature not in layouts, f"same layout as level {layouts.get(signature)}")
     require(matches(level["pattern"], stage_rings), "ring arrangement does not match the declared pattern")

@@ -20,6 +20,7 @@ try {
   await page.addInitScript(() => {
     localStorage.setItem("qa-portal:velokity-ring-kingdom-save-qa", JSON.stringify({
       version: 6, unlocked_level: 300, settings: { language: "en" },
+      mechanic_tips: { gear: true, double_gap: true, chain: true, ice: true, key_lock: true },
     }));
   });
   await mkdir(output, { recursive: true });

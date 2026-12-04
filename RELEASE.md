@@ -1,6 +1,6 @@
-# Velokity: Ring Kingdom 1.0.2
+# Velokity: Ring Kingdom 1.0.4
 
-Version 1.0.2 separates the two crossings between woven rings and marks the gaps that line up. Drag at least one step to turn a ring.
+Version 1.0.4 releases rings when their crossings lose contact. Rings with two gaps have two long solid arcs with rounded ends. Drag one full step to turn a ring.
 
 ## Build
 
@@ -8,7 +8,7 @@ Version 1.0.2 separates the two crossings between woven rings and marks the gaps
 2. Package the single-threaded Compatibility export from `build/web`. Keep `index.html` and all companion files at the root of the ZIP.
 
    ```sh
-   (cd build/web && zip -r ../velokity-ring-kingdom-1.0.2-web.zip .)
+   (cd build/web && zip -r ../velokity-ring-kingdom-1.0.4-web.zip .)
    ```
 
 3. Extract the ZIP and launch it over HTTP to verify the title, one puzzle and persistence on reload. The Web QA preset is for internal verification.

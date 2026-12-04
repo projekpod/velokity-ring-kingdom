@@ -4,6 +4,7 @@ const Puzzle := preload("res://scripts/rings/ring_puzzle.gd")
 const Weave := preload("res://scripts/rings/ring_weave.gd")
 const SAMPLES := 144
 const ROTATIONS := 24
+const RANDOM_WALKS := 20
 const DELTA := 1.0 / 60.0
 
 
@@ -16,11 +17,13 @@ static func run(check: Callable, tree: SceneTree) -> void:
 	var samples := 0
 	var states := 0
 	var popped := 0
+	var walk_states := 0
 	for index in game._levels.size():
 		game._level_index = index
 		game._start_level()
 		var puzzle: Puzzle = game._puzzle
 		var level: Dictionary = game._levels[index]
+		var initial := puzzle.snapshot()
 		var surface: Control = game._ring_surface
 		var weave := Weave.new(puzzle.rings)
 		var failure := _check_crossings(puzzle.rings, weave, puzzle.board_scale)
@@ -67,6 +70,7 @@ static func run(check: Callable, tree: SceneTree) -> void:
 					break
 				popped += pending.size()
 		check.call(puzzle.status == Puzzle.Status.WON, "Animated solution wins level %d" % (index + 1))
+		walk_states += _walk_random(game, initial, index + 1, check)
 	game.free()
 
 	var mock_rings: Array[Puzzle.Ring] = [
@@ -75,7 +79,54 @@ static func run(check: Callable, tree: SceneTree) -> void:
 	var fallback := Weave.new(mock_rings)
 	check.call(fallback.uses_fallback and fallback.over(0, 1, Vector2.ZERO) == 0,
 		"An out-of-catalog merged lens falls back to a stable order")
-	print("Weave: %d centerline samples, %d solution states, %d verified pops" % [samples, states, popped])
+	print("Weave: %d centerline samples, %d solution states, %d verified pops, %d random states"
+		% [samples, states, popped, walk_states])
+
+
+static func _walk_random(game: Control, initial: Dictionary, level_id: int, check: Callable) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 104_000 + level_id
+	var puzzle: Puzzle = game._puzzle
+	var surface: Control = game._ring_surface
+	var steps: Array[float] = []
+	steps.resize(puzzle.rings.size())
+	var checked := 0
+	var failure := ""
+	for walk in RANDOM_WALKS:
+		puzzle.restore(initial)
+		for move in int(initial.moves_left) + 1:
+			while true:
+				for id in puzzle.remaining:
+					steps[id] = float(puzzle.rings[id].step)
+				surface.paint(puzzle, steps, game._ring_color)
+				var appearance := _check_appearance(game)
+				var pending := puzzle.remaining.filter(puzzle.is_free)
+				checked += 1
+				if not appearance.is_empty() or pending != puzzle.pending:
+					failure = "walk %d move %d: %s" % [walk + 1, move, appearance if
+						not appearance.is_empty() else "free rings did not queue"]
+					break
+				if pending.is_empty():
+					break
+				var expected := puzzle.remaining.filter(func(id: int) -> bool: return id not in pending)
+				puzzle.pop_wave()
+				if puzzle.remaining != expected:
+					failure = "walk %d move %d: wave did not remove the free rings" % [walk + 1, move]
+					break
+			if not failure.is_empty() or puzzle.status != Puzzle.Status.PLAYING:
+				break
+			var available := puzzle.remaining.filter(func(id: int) -> bool: return not puzzle.is_locked(id))
+			if available.is_empty():
+				break
+			var id: int = available[rng.randi_range(0, available.size() - 1)]
+			var direction := -1 if rng.randi_range(0, 1) == 0 else 1
+			if not puzzle.turn(id, direction):
+				failure = "walk %d rejected a legal move" % (walk + 1)
+				break
+		if not failure.is_empty():
+			break
+	check.call(failure.is_empty(), "Level %d random walks: %s" % [level_id, failure])
+	return checked
 
 
 static func _settled(game: Control) -> bool:
@@ -93,6 +144,8 @@ static func _check_appearance(game: Control) -> String:
 	var order: PackedVector4Array = surface._surface.get_shader_parameter("overlap_order")
 	var rings: Array[Puzzle.Ring] = []
 	var caps: Array[PackedVector4Array] = []
+	var under := PackedByteArray()
+	under.resize(surface._visible.size())
 	for id in surface._visible:
 		var ring := puzzle.rings[id]
 		var start := 2 * rings.size()
@@ -120,15 +173,22 @@ static func _check_appearance(game: Control) -> String:
 					b_over += 1
 			if not free_a and not free_b and (a_over != 1 or b_over != 1):
 				return "pair %d/%d does not weave while both rings are blocked" % [a + 1, b + 1]
-			# When both crossing centers are open, the constant plane checked
-			# below still orders any part of the lenses that remains visible.
-			if a_over + b_over > 0:
-				if not free_a and b_over == 0:
-					return "ring %d is blocked by %d but never passes under it" % [a + 1, b + 1]
-				if not free_b and a_over == 0:
-					return "ring %d is blocked by %d but never passes under it" % [b + 1, a + 1]
+			under[first] |= int(b_over > 0)
+			under[second] |= int(a_over > 0)
+			if not free_a and b_over == 0:
+				return "ring %d is blocked by %d but never visibly passes under it" % [a + 1, b + 1]
+			if not free_b and a_over == 0:
+				return "ring %d is blocked by %d but never visibly passes under it" % [b + 1, a + 1]
 			if free_a != free_b and plane != Vector4(0.0, 0.0, 1.0 if free_a else -1.0, 0.0):
 				return "pair %d/%d does not consistently put the released ring above" % [a + 1, b + 1]
+	for slot in surface._visible.size():
+		var id: int = surface._visible[slot]
+		var ring := puzzle.rings[id]
+		if ring.frozen or puzzle.is_locked(id) or ring.chain.any(
+				func(required: int) -> bool: return required in puzzle.remaining):
+			continue
+		if under[slot] == 0 and not puzzle.is_free(id):
+			return "ring %d has no visible underpass or mechanic blocking its release" % (id + 1)
 	return ""
 
 

@@ -7,7 +7,9 @@ from math import cos, degrees, dist, radians, sin, tau
 from random import Random
 
 from check_levels import (CATALOG, CHAPTER_RANGES, GAP_CLEARANCE, INTRO, MIN_GAP_OPENING,
-                          MIN_SOLID_ARC, gap_opening, gap_probes, inside_board, is_hard,
+                          MIN_DOUBLE_GAP_SWEEP, MIN_GAP_SEPARATION, MIN_SOLID_ARC, contact_opening,
+                          contact_probes,
+                          gap_opening, gap_separation, inside_board, is_hard,
                           layout_signature, move_slack, solid_arc, validate_catalog)
 from level_patterns import COUNTS, PATTERNS, centers
 from ring_solver import Puzzle, Ring, SearchBudgetExceeded, crossing_angles, rings_from_level
@@ -46,7 +48,8 @@ def connected(crossings):
     return len(visited) == len(crossings)
 
 
-def pick_gaps(rng, radius, neighbors, probes, double):
+def pick_gaps(rng, radius, neighbors, pairs, double):
+    probes = tuple(probe for pair in pairs for probe in pair)
     # The edges repeat every 30 degrees. Test their phases once per ring.
     angles = [angle % (tau / 12) for pair in neighbors.values() for angle in pair]
     period = tau / 12
@@ -54,23 +57,29 @@ def pick_gaps(rng, radius, neighbors, probes, double):
             if all(abs((angle - radians(phase) + period / 2) % period - period / 2)
                    >= GAP_CLEARANCE + radians(0.015) for angle in angles)]
     widths = (40, 44, 48, 52, 56, 60, 64, 70, 76, 82, 88, 90, 97, 104, 110)
+    if double:
+        widths = (MIN_DOUBLE_GAP_SWEEP, 34, 36, 38) + widths
     options = [(phase, width) for phase in safe for width in widths
                if (phase + width) % 30 in safe
                and gap_opening(radius, (radians(phase), radians(width)), probes) >= MIN_GAP_OPENING]
-    if not options:
-        return ()
-    phase, width = rng.choice(options)
-    start = phase + rng.randrange(12) * 30
-    primary = radians(start), radians(width)
-    if not double:
-        return (primary,)
-    secondary = [(radians(other + ((start + 180 - other) // 30) * 30), radians(sweep))
-                 for other, sweep in options]
-    secondary = [(angle % tau, sweep) for angle, sweep in secondary
-                 if solid_arc(radius, (primary, (angle, sweep))) >= MIN_SOLID_ARC]
-    if not secondary:
-        return ()
-    return primary, rng.choice(secondary)
+    rng.shuffle(options)
+    for phase, width in options:
+        start = phase + rng.randrange(12) * 30
+        primary = radians(start), radians(width)
+        if contact_opening(radius, (primary,), pairs) < MIN_GAP_OPENING:
+            continue
+        if not double:
+            return (primary,)
+        for other, sweep in options:
+            nearest = round((start + 180 - other) / 30)
+            for detent in (nearest, nearest - 1, nearest + 1):
+                secondary = radians((other + detent * 30) % 360), radians(sweep)
+                gaps = primary, secondary
+                if (solid_arc(radius, gaps) >= MIN_SOLID_ARC
+                        and gap_separation(gaps) >= MIN_GAP_SEPARATION
+                        and contact_opening(radius, gaps, pairs) >= MIN_GAP_OPENING):
+                    return gaps
+    return ()
 
 
 def selected_mechanics(level):
@@ -103,7 +112,7 @@ def make_level(index, pattern, rings, gears, path):
 def first_level(rng):
     circles = [Ring((226, 265), 116, ()), Ring((375, 265), 112, ())]
     crossing = crossing_angles(circles)
-    probes = [tuple(gap_probes(i, crossing)) for i in range(len(circles))]
+    probes = [tuple(contact_probes(row, crossing, i)) for i, row in enumerate(crossing)]
     # Retain a simple one-move tutorial, with new circles and new gap widths.
     for _ in range(3000):
         rings = [replace(ring, gaps=pick_gaps(rng, ring.radius, neighbors, probes[i], False),
@@ -158,12 +167,19 @@ def generate_level(rng, index, target, layouts, pattern=None, mechanics=None, pr
             continue
         order = rng.sample(range(count), count)
         later = order[-1]
-        double = order[count // 2] if "double_gap" in mechanics else -1
-        rings = [replace(ring, gaps=pick_gaps(rng, ring.radius, row, tuple(gap_probes(slot, crossing)),
-                                             slot == double))
+        probes = [tuple(contact_probes(row, crossing, slot)) for slot, row in enumerate(crossing)]
+        rings = [replace(ring, gaps=pick_gaps(rng, ring.radius, row, probes[slot], False))
                  for slot, (ring, row) in enumerate(zip(circles, crossing))]
         if not all(ring.gaps for ring in rings):
             continue
+        if "double_gap" in mechanics:
+            for slot in sorted(order, key=lambda slot: -rings[slot].radius):
+                gaps = pick_gaps(rng, rings[slot].radius, crossing[slot], probes[slot], True)
+                if gaps:
+                    rings[slot] = replace(rings[slot], gaps=gaps)
+                    break
+            else:
+                continue
         if "chain" in mechanics:
             rings[later] = replace(rings[later], chain=tuple(sorted(order[:1 + int(count >= 4 and index % 2 == 0)])))
         if "ice" in mechanics:
@@ -184,6 +200,8 @@ def generate_level(rng, index, target, layouts, pattern=None, mechanics=None, pr
         for _ in range(9):
             initial_steps = [rng.choice(row) for row in steps]
             initial = puzzle.state_for(initial_steps)
+            if initial != puzzle.settle(initial):
+                continue
             try:
                 path = puzzle.solve(target, start=initial, budget=SEARCH_BUDGET)
             except SearchBudgetExceeded:

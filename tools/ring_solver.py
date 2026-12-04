@@ -105,13 +105,31 @@ class Puzzle:
             sum(1 << other for other in ring.chain) | lock for ring, lock in zip(rings, self.locks)
         )
         crossings = crossing_angles(rings) if crossings is None else crossings
-        self.blockers = tuple(
-            tuple(sum(1 << neighbor for neighbor, angles in neighbors.items()
-                      if not any(covers(ring, angle, step) for angle in angles))
-                  for step in range(STEP_COUNT))
-            for ring, neighbors in zip(rings, crossings)
-        )
+        own_blockers = []
+        swallow_steps = []
+        for ring, neighbors in zip(rings, crossings):
+            blocked_at_step = [0] * STEP_COUNT
+            open_at_both = [0] * self.count
+            for neighbor, (first, second) in neighbors.items():
+                for step in range(STEP_COUNT):
+                    opens_first = covers(ring, first, step)
+                    opens_second = covers(ring, second, step)
+                    if opens_first and opens_second:
+                        open_at_both[neighbor] |= 1 << step
+                    elif not opens_first and not opens_second:
+                        blocked_at_step[step] |= self.bits[neighbor]
+            own_blockers.append(tuple(blocked_at_step))
+            swallow_steps.append(tuple(open_at_both))
+        # The own-gap masks are combined with neighbors' detents in settle().
+        self.blockers = tuple(own_blockers)
+        self.swallow_steps = tuple(swallow_steps)
         self.neighbors = tuple(sum(1 << neighbor for neighbor in row) for row in crossings)
+        self.affected = tuple(bit | sum(self.bits[other] for other, steps in enumerate(row) if steps)
+                              for bit, row in zip(self.bits, self.swallow_steps))
+        optional = [sum(self.bits[other] for other in range(self.count) if self.swallow_steps[other][ring])
+                    for ring in range(self.count)]
+        self.relaxed_blockers = tuple(tuple(blockers & ~optional[ring] for blockers in row)
+                                      for ring, row in enumerate(self.blockers))
         gears = [[] for _ in rings]
         for first, second in gear_links:
             gears[first].append(second)
@@ -143,11 +161,17 @@ class Puzzle:
     def settle(self, state, candidates=None):
         active = self.remaining(state)
         frozen = self.frozen(state)
-        candidates = active if candidates is None else candidates
+        candidates = active if candidates is None else candidates & active
         while candidates:
             wave = 0
             for ring in self.active[candidates & ~frozen]:
-                if not ((self.blockers[ring][self.step_at(state, ring)] | self.dependencies[ring]) & active):
+                if self.dependencies[ring] & active:
+                    continue
+                blocked_by = self.blockers[ring][self.step_at(state, ring)] & active
+                for other in self.active[blocked_by]:
+                    if not self.swallow_steps[other][ring] & (1 << self.step_at(state, other)):
+                        break
+                else:
                     wave |= self.bits[ring]
             if not wave:
                 break
@@ -155,6 +179,15 @@ class Puzzle:
             state &= ~((wave << self.rotation_bits) | self.packed_masks[wave])
             candidates = active
         return state
+
+    def successors(self, state):
+        frozen = self.frozen(state)
+        for ring in self.active[self.remaining(state)]:
+            directions = (1,) if frozen & self.bits[ring] else (1, -1)
+            for direction in directions:
+                candidate = self.turn(state, ring, direction)
+                if candidate is not None:
+                    yield (ring, direction), candidate
 
     def legal(self, state, ring):
         active = self.remaining(state)
@@ -172,21 +205,21 @@ class Puzzle:
         shift = self.shifts[ring]
         previous = self.step_at(state, ring)
         state += ((previous + direction) % STEP_COUNT - previous) << shift
-        candidates = bit
+        candidates = self.affected[ring]
         for partner in self.gears[ring]:
             bit = self.bits[partner]
             if (active & ~frozen & bit) and not self.locks[partner] & active:
                 shift = self.shifts[partner]
                 previous = self.step_at(state, partner)
                 state += ((previous - direction) % STEP_COUNT - previous) << shift
-                candidates |= bit
+                candidates |= self.affected[partner]
         return self.settle(state, candidates)
 
     def removal_distances(self, ring, active):
         neighbors = active & self.neighbors[ring]
         table = self._costs[ring]
         if neighbors not in table:
-            allowed = [step for step, blockers in enumerate(self.blockers[ring]) if not blockers & neighbors]
+            allowed = [step for step, blockers in enumerate(self.relaxed_blockers[ring]) if not blockers & neighbors]
             table[neighbors] = tuple(
                 min((min(abs(step - end), STEP_COUNT - abs(step - end)) for end in allowed), default=IMPOSSIBLE)
                 for step in range(STEP_COUNT)
@@ -199,8 +232,10 @@ class Puzzle:
 
         @lru_cache(maxsize=100_000)
         def relaxed(active, rotations):
-            # Ignore synchronization between gear partners, charging each rotation a
-            # fraction of one move so a simultaneous gear turn never costs too much.
+            # Treat any neighbor that could swallow both crossings as already open.
+            # This can only reduce the rotations needed for each removal. The
+            # cheapest removal order also ignores gear synchronization, charging
+            # each geared rotation a fraction so one actual move never costs more than one.
             if not active:
                 return 0
             best = IMPOSSIBLE
@@ -238,16 +273,13 @@ class Puzzle:
             expanded += 1
             if budget is not None and expanded > budget:
                 raise SearchBudgetExceeded
-            for ring in self.active[self.remaining(state)]:
-                directions = (1,) if self.frozen(state) & self.bits[ring] else (1, -1)
-                for direction in directions:
-                    candidate = self.turn(state, ring, direction)
-                    if candidate is None or (candidate in seen and seen[candidate][0] <= cost + 1):
-                        continue
-                    priority = cost + 1 + bound(candidate)
-                    if priority <= move_limit:
-                        seen[candidate] = (cost + 1, state, (ring, direction))
-                        heappush(frontier, (priority, -(cost + 1), candidate))
+            for action, candidate in self.successors(state):
+                if candidate in seen and seen[candidate][0] <= cost + 1:
+                    continue
+                priority = cost + 1 + bound(candidate)
+                if priority <= move_limit:
+                    seen[candidate] = (cost + 1, state, action)
+                    heappush(frontier, (priority, -(cost + 1), candidate))
         return None
 
     def replay(self, solution, move_limit):

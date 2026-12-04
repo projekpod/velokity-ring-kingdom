@@ -53,9 +53,16 @@ class LevelValidationTest(unittest.TestCase):
             validate_level(self.level, 1, {})
 
     def test_rounded_caps_trim_the_solid_arc_between_two_gaps(self):
-        # The shorter arc is 40° before the two cap trims.
-        self.level["rings"][0]["gaps"] = [[85, 97], [5, 40]]
-        with self.assertRaisesRegex(ValueError, r"ring 1 solid arc.*needs ≥40°"):
+        # Opposite 90° gaps leave two nominal 90° arcs before cap trims.
+        self.level["rings"][0]["gaps"] = [[4, 90], [184, 90]]
+        with self.assertRaisesRegex(ValueError, r"ring 1 solid arc.*needs ≥90°"):
+            validate_level(self.level, 1, {})
+
+    def test_both_crossings_open_requires_clearance_at_both_caps(self):
+        # One-sided opening passes T10d, but a cap still reaches the foot of
+        # the adjacent tube when both crossings lie in this gap at one detent.
+        self.level["rings"][0]["gaps"] = [[2, 110]]
+        with self.assertRaisesRegex(ValueError, r"ring 1 both-crossing clearance.*needs ≥6 px"):
             validate_level(self.level, 1, {})
 
     def test_published_optimum_is_independently_verified(self):

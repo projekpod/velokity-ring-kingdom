@@ -1,8 +1,11 @@
 import json
 import unittest
+from collections import deque
+from dataclasses import replace
 from pathlib import Path
 from math import atan2, dist, radians
 
+from check_levels import CATALOG
 from ring_solver import Puzzle, Ring, covers, crossing_angles, crossing_points, minimum_clearance, rings_from_level
 
 
@@ -45,6 +48,46 @@ class RingSolverTest(unittest.TestCase):
         free = Puzzle((Ring((0, 0), 5, gaps), left, right), ())
         self.assertEqual(free.settled_initial, 0)
 
+    def test_turn_opens_both_crossings_for_either_neighbor_index(self):
+        for holder_id in (0, 1):
+            with self.subTest(holder=holder_id):
+                held_id = 1 - holder_id
+                holder = replace(ring(0, 0, 5, 305, 110, 11), chain=(held_id,))
+                held = ring(6, 0, 5)
+                rings = (holder, held) if holder_id == 0 else (held, holder)
+                puzzle = Puzzle(rings, ())
+                self.assertEqual(puzzle.initial, puzzle.settled_initial)
+                self.assertEqual(puzzle.swallow_steps[holder_id][held_id], 1)
+                self.assertNotEqual(puzzle.turn(puzzle.initial, holder_id, -1), 0)
+                self.assertEqual(puzzle.turn(puzzle.initial, holder_id, 1), 0)
+                self.assertEqual(puzzle.solve(1), [(holder_id, 1)])
+
+    def test_astar_matches_plain_bfs_on_every_board_with_at_most_five_rings(self):
+        for level in json.loads(CATALOG.read_text(encoding="utf-8"))["levels"]:
+            if len(level["rings"]) > 5:
+                continue
+            with self.subTest(level=level["id"]):
+                puzzle = Puzzle(rings_from_level(level), level["gear_links"])
+                start = puzzle.settled_initial
+                queue = deque([(start, 0)])
+                visited = {start}
+                shortest = None
+                while queue:
+                    state, distance = queue.popleft()
+                    if state == 0:
+                        shortest = distance
+                        break
+                    if distance == level["move_limit"]:
+                        continue
+                    for _, candidate in puzzle.successors(state):
+                        if candidate not in visited:
+                            visited.add(candidate)
+                            queue.append((candidate, distance + 1))
+                solution = puzzle.solve(level["move_limit"])
+                self.assertIsNotNone(shortest)
+                self.assertIsNotNone(solution)
+                self.assertEqual(len(solution), shortest)
+
     def test_gear_rotates_direct_partners_and_wraps(self):
         puzzle = Puzzle(
             (ring(0, 0, 5, step=11), ring(6, 0, 5), ring(12, 0, 5), ring(6, 6, 5)),
@@ -57,8 +100,8 @@ class RingSolverTest(unittest.TestCase):
 
     def test_astar_cascades_on_final_move_and_rejects_losing_paths(self):
         puzzle = Puzzle(
-            (ring(154, 253, 108, -38, 76, 10), ring(300, 143, 103, -38, 76, 4),
-             ring(446, 253, 108, -38, 76, 0), ring(300, 363, 103, -38, 76, 7)),
+            (ring(154, 253, 108, -28, 70, 10), ring(300, 143, 103, -36, 66, 4),
+             ring(446, 253, 108, -29, 42, 0), ring(300, 363, 103, -25, 57, 7)),
             ((0, 1),),
         )
         state = puzzle.turn(puzzle.settled_initial, 0, 1)
