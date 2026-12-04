@@ -1,5 +1,11 @@
 # Handoff
 
+## T10e contact release
+
+The work is on `codex/t10e-contact-release`, branched from main at `77bb79f` (1.0.3). The 1.0.3 export and portrait QA baseline are complete. The baseline confirms the seven reported starting boards and 157 double-gap rings, of which 155 have a solid arc below 90° after cap trims.
+
+The next milestone applies contact release to the packed solver and Godot, then repairs and proves the affected catalog records. The final milestone runs the local and CI gates and captures the same boards on 1.0.4.
+
 ## T10d lock-aware weave
 
 Version 1.0.3 is on `codex/t10d-lock-weave`, based on main at `f60955b`. Pair depth follows the logical detents, and the renderer gives the nearest crossing priority when three overlapping tubes create conflicting depth orders. The board draws the openings directly with its rounded caps.
