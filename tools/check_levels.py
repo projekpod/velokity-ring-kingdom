@@ -65,9 +65,9 @@ def inside_board(ring):
     return reach <= x <= BOARD_WIDTH - reach and reach <= y <= BOARD_HEIGHT - reach
 
 
-def contact_probes(neighbors, crossings, index):
+def contact_probes(index, crossings):
     """Crossing angles and neighbor footprints, paired at each detent."""
-    for neighbor, angles in neighbors.items():
+    for neighbor, angles in crossings[index].items():
         pair = tuple((angle, RING_EXTENT / max(0.2, abs(sin(angle - other))))
                      for angle, other in zip(angles, crossings[neighbor][index]))
         for step in range(STEP_COUNT):
@@ -173,7 +173,7 @@ def validate_level(level, number_in_catalog, layouts):
     clearance = minimum_clearance(rings, crossings)
     require(clearance >= GAP_CLEARANCE, f"gap-edge clearance is {degrees(clearance):.3f}°, needs ≥3°")
     for index, ring in enumerate(rings):
-        pairs = tuple(contact_probes(crossings[index], crossings, index))
+        pairs = tuple(contact_probes(index, crossings))
         probes = tuple(probe for pair in pairs for probe in pair)
         # The shader measures lengths in board space. Use portrait pixels at the gate.
         opening = min(gap_opening(ring.radius, gap, probes) for gap in ring.gaps) / scale

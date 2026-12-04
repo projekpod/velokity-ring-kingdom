@@ -6,3 +6,5 @@ The baseline is the T10d main commit `77bb79f`. The stored solutions and cascade
 
 
 The baseline replay found 95 blocked-ring occurrences in 94 distinct settled detent states across 30 levels. Including unresolved cascade waves, it found 138 distinct affected states across 40 levels. The static detent scan found 901 ordered pairs in 247 levels that can open both crossings.
+
+The [1.0.4 captures](after/) include the same 13 requested contact and double-gap boards, plus 19 regenerated boards at 720×1280. The level 288 baseline is retained while its catalog placement is being reviewed.

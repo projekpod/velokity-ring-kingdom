@@ -112,7 +112,7 @@ def make_level(index, pattern, rings, gears, path):
 def first_level(rng):
     circles = [Ring((226, 265), 116, ()), Ring((375, 265), 112, ())]
     crossing = crossing_angles(circles)
-    probes = [tuple(contact_probes(row, crossing, i)) for i, row in enumerate(crossing)]
+    probes = [tuple(contact_probes(i, crossing)) for i in range(len(circles))]
     # Retain a simple one-move tutorial, with new circles and new gap widths.
     for _ in range(3000):
         rings = [replace(ring, gaps=pick_gaps(rng, ring.radius, neighbors, probes[i], False),
@@ -167,7 +167,7 @@ def generate_level(rng, index, target, layouts, pattern=None, mechanics=None, pr
             continue
         order = rng.sample(range(count), count)
         later = order[-1]
-        probes = [tuple(contact_probes(row, crossing, slot)) for slot, row in enumerate(crossing)]
+        probes = [tuple(contact_probes(slot, crossing)) for slot in range(count)]
         rings = [replace(ring, gaps=pick_gaps(rng, ring.radius, row, probes[slot], False))
                  for slot, (ring, row) in enumerate(zip(circles, crossing))]
         if not all(ring.gaps for ring in rings):
