@@ -8,13 +8,13 @@ The packed solver and Godot apply contact release. The catalog search has soluti
 
 The branch changes 246 catalog records. Changed levels are 4, 6, 7, 10, 11, 12, 14, 15, 16, 18, 19, 20, 21, 22, 25, 26, 28, 30, 31, 32, 33, 34, 37, 40, 41, 43, 45, 46, 47, 49, 51, 52, 54, 55, 56, 58, 59, 61, 62, 63, 64, 65, 67, 68, 69, 70, 71, 72, 73, 76, 77, 78, 79, 80, 81, 82, 84, 85, 87, 88, 90, 91, 92, 94, 95, 96, 97, 98, 99, 100, 101, 102, 104, 106, 108, 109, 110, 111, 113, 114, 118, 119, 120, 121, 122, 123, 124, 125, 127, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 142, 143, 144, 145, 146, 147, 148, 150, 151, 152, 153, 154, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 176, 177, 178, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 224, 225, 227, 228, 229, 230, 231, 233, 234, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 253, 254, 255, 256, 257, 258, 259, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 279, 280, 281, 282, 283, 284, 285, 286, 287, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300. The gallery contains 32 matched 720×1280 comparisons.
 
-The recovered build passed Godot headless import, 25,727 Godot checks and 85,549 seeded walk states, 22 Python tests, and 13 Autopilot tests. Both exports passed. The Web build is 45,717,974 bytes and Web QA is 45,718,006 bytes. Quality gates #51 stopped at the catalog check on the recovery checkpoint. Level 217 now passes locally. The Chromium suite is running against the recovered build.
+The recovered build passed Godot headless import, 25,727 Godot checks and 85,549 seeded walk states, 22 Python tests, and 13 Autopilot tests. Both exports passed. The Web build is 45,717,974 bytes and Web QA is 45,718,006 bytes. Quality gates #51 stopped at the catalog check on the recovery checkpoint. Level 217 now passes locally. The level 217 checkpoint passed 25,732 Godot checks, including 5,350 solution states, 85,543 random walk states and 1,950 timed pops. The dedicated Chromium weave check passed seven resting boards plus the drag and slide captures. The full Chromium suite passed with 54 captures on the recovery checkpoint. The generator produced a separate 300-level catalog that independently passed validation.
 
 The reported level 111 contact failure is resolved on the 1.0.4 board.
 
 ### Blockers in progress
 
-Level 217 now passes the geometry and solver gates at its original 14-move optimum. Its double gap moved to ring 6 on the original circle layout. On level 288 the original single-gap minimum prevents a useful solution on the same circle layout. A candidate retains the original 15-move optimum, move limit and circle layout with two 30° single gaps and passes the 6 px contact test. This exception is awaiting Oz’s decision. The full catalog gate currently reports the old both-crossing clearance failure on ring 2 of level 288.
+Level 217 now passes the geometry and solver gates at its original 14-move optimum. Its double gap moved to ring 6 on the original circle layout. On level 288 the original single-gap minimum prevents a useful solution on the same circle layout. A candidate retains the original 15-move optimum, move limit and circle layout with two 30° single gaps and passes the 6 px contact test. This exception is awaiting Oz’s decision. The full catalog gate and [Quality gates #52](https://github.com/projekpod/velokity-ring-kingdom/actions/runs/47311781578) report the both-crossing clearance failure on ring 2 of level 288. The candidate with two 30° single gaps is in the workspace scratch file `/tmp/t10e/width-experiments/288.json`.
 
 ## T10d lock-aware weave
 
@@ -103,6 +103,6 @@ T10 passed [Quality gates #34](https://github.com/projekpod/velokity-ring-kingdo
 
 ## Next steps
 
-1. Oz reviews the T10d branch and opens the PR when ready.
-2. Playtest the revised crossings and both drag directions on the portal preview.
-3. After approval, upload 1.0.3 and publish the privacy notice. Disclose the AI artwork on itch.io, Playgama and CrazyGames.
+1. Confirm the level 288 exception or authorize a small circle adjustment.
+2. Prove the revised catalog, rebuild 1.0.4, and capture level 288.
+3. Wait for green Quality gates on the branch tip and record the green run before closing T10e.
